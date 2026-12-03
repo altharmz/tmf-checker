@@ -152,3 +152,24 @@ def test_a_reference_points_only_at_the_class_it_names():
     assert tmf620.targets("ProductOfferingPriceRef") == ["ProductOfferingPrice"]
     assert tmf620.targets("BundledProductOffering") == ["ProductOffering"]
     assert tmf620.targets("RelatedPartyRefOrPartyRoleRef") == ["PartyRole", "Party"]
+
+
+def test_a_nested_merge_value_gets_the_type_its_full_value_requires():
+    """TMF629 v5's Extensible_MVO declares nothing; Characteristic_FVO requires @type."""
+    spec = Spec.bundled("TMF629", 5)
+    patch = spec.properties({"$ref": "#/components/schemas/Customer_MVO"})
+    value = Values(spec, "t").value(patch["characteristic"], "characteristic")
+    assert value[0]["@type"] == "Characteristic"
+
+
+def test_a_v4_reference_gets_type_only_when_its_schema_requires_it():
+    party = {"id": "p1", "href": "https://x/p1", "name": "p"}
+    fixtures = {"Party": party}
+    required = Values(
+        Spec.bundled("TMF641", 4), "t", refs=fixtures.get, extra_classes=fixtures
+    ).value({"$ref": "#/definitions/RelatedParty"}, "relatedParty")
+    assert required["@type"] == "RelatedParty"
+    optional = Values(
+        Spec.bundled("TMF620", 4), "t", refs=fixtures.get, extra_classes=fixtures
+    ).value({"$ref": "#/definitions/RelatedParty"}, "relatedParty")
+    assert "@type" not in optional

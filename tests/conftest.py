@@ -14,13 +14,18 @@ from tmf_checker.values import Values
 RUN_ID = "test01"
 
 
-def seed(stub: Stub, collection: str, count: int, **extra) -> list[dict]:
-    """`count` conformant resources: the spec's minimal create body plus `extra`."""
+def seed(
+    stub: Stub, collection: str, count: int, fixtures: dict | None = None, **extra
+) -> list[dict]:
+    """`count` conformant resources: the spec's minimal create body plus `extra`;
+    references point at `fixtures` (class -> resource)."""
     if count == 0:
         return []
     spec = stub.spec
     resource = next(r for r in spec.resources() if r.collection == "/" + collection)
-    body = Values(spec, "seed").minimal(spec.request_schema(resource.op("POST")))
+    fixtures = fixtures or {}
+    values = Values(spec, "seed", refs=fixtures.get, extra_classes=fixtures)
+    body = values.minimal(spec.request_schema(resource.op("POST")))
     return [stub.add(collection, {**body, "name": f"seed-{i}", **extra}) for i in range(count)]
 
 
