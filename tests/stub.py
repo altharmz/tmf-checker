@@ -175,7 +175,12 @@ class Stub:
         name = schema_name(self.spec.request_schema(op)) if op else None
         if not name:
             return []
-        return [f"{i.path} {i.keyword}" for i in issues(self.spec, name, body)]
+        # a create schema may require id and href (spec-quirks #17): the server sets them
+        return [
+            f"{i.path} {i.keyword}"
+            for i in issues(self.spec, name, body)
+            if (i.path, i.keyword) not in (("id", "required"), ("href", "required"))
+        ]
 
     def error(self, status: int, reason: str) -> tuple[int, Any]:
         if self.gaps.plain_errors:

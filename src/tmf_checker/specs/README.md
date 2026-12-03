@@ -34,7 +34,7 @@ To add or update a file: download it at a pinned commit, add its rows to both ta
 | `TMF637-ProductInventory-v5.0.0.oas.yaml` | TMF637 Product Inventory | 5.0.0 | [TMF637_ProductInventory](https://github.com/tmforum-apis/TMF637_ProductInventory/blob/f598b4a02186071f2794b8f9b4f6904ef0a8aa52/TMF637-ProductInventory-v5.0.0.oas.yaml) |
 | `TMF638-ServiceInventory-v4.0.0.swagger.json` | TMF638 Service Inventory | 4.0.0 | [TMF638_ServiceInventory](https://github.com/tmforum-apis/TMF638_ServiceInventory/blob/50fc82942e423c81896362d1ab9847f7c918cf7f/TMF638-ServiceInventory-v4.0.0.swagger.json) |
 | `TMF638-Service_Inventory_Management-v5.0.0.oas.yaml` | TMF638 Service Inventory | 5.0.0 | [TMF638_ServiceInventory](https://github.com/tmforum-apis/TMF638_ServiceInventory/blob/50fc82942e423c81896362d1ab9847f7c918cf7f/TMF638-Service_Inventory_Management-v5.0.0.oas.yaml) |
-| `TMF639-ResourceInventory-v4.0.0.swagger.json` | TMF639 Resource Inventory | 4.0.0 | [TMF639_ResourceInventory](https://github.com/tmforum-apis/TMF639_ResourceInventory/blob/2693a854940de3c6e15b1aade24f981d94b75d3a/TMF639-ResourceInventory-v4.0.0.swagger.json) |
+| `TMF639_Resource_Inventory_Management_API_v4.0.0_swagger.json` | TMF639 Resource Inventory | 4.0.0 | [TMF639_ResourceInventory](https://github.com/tmforum-apis/TMF639_ResourceInventory/blob/2693a854940de3c6e15b1aade24f981d94b75d3a/TMF639_Resource_Inventory_Management_API_v4.0.0_swagger.json) |
 | `TMF639-Resource_Inventory_Management-v5.0.0.oas.yaml` | TMF639 Resource Inventory | 5.0.0 | [TMF639_ResourceInventory](https://github.com/tmforum-apis/TMF639_ResourceInventory/blob/2693a854940de3c6e15b1aade24f981d94b75d3a/TMF639-Resource_Inventory_Management-v5.0.0.oas.yaml) |
 | `TMF641-ServiceOrdering-v4.1.0.swagger.json` | TMF641 Service Ordering | 4.1.0 | [TMF641_ServiceOrder](https://github.com/tmforum-apis/TMF641_ServiceOrder/blob/b366ee4ffcdcb57cda6b184a8a8d0eac18bd5704/TMF641-ServiceOrdering-v4.1.0.swagger.json) |
 | `TMF666-Account-v4.0.0.swagger.json` | TMF666 Account | 4.0.0 | [TMF666_AccountManagement](https://github.com/tmforum-apis/TMF666_AccountManagement/blob/8b9c4f62cbf8c41f5b71f5836f48486a3fd856b8/TMF666-Account-v4.0.0.swagger.json) |
@@ -61,7 +61,7 @@ To add or update a file: download it at a pinned commit, add its rows to both ta
 | `TMF637-ProductInventory-v5.0.0.oas.yaml` | `637ee2e7e156adf8e640102d9bd951d229ab24e9` |
 | `TMF638-ServiceInventory-v4.0.0.swagger.json` | `2e26fce9e3737cdce71647057c7d2df4cd0a5870` |
 | `TMF638-Service_Inventory_Management-v5.0.0.oas.yaml` | `f51a857aefd3426319a16b70b9be671924b62954` |
-| `TMF639-ResourceInventory-v4.0.0.swagger.json` | `7e8f497eba708963013d9af33ff950fffc78e64b` |
+| `TMF639_Resource_Inventory_Management_API_v4.0.0_swagger.json` | `42bf3224c71bf3327a2e295f4ba763242cbc286c` |
 | `TMF639-Resource_Inventory_Management-v5.0.0.oas.yaml` | `2c34d9772bb937e4aebb59ae71d1a6825df39737` |
 | `TMF641-ServiceOrdering-v4.1.0.swagger.json` | `051283f26ee49e921c098441e2ed2179597b3fa2` |
 | `TMF666-Account-v4.0.0.swagger.json` | `e3cef173bbf5ea98c6819d5531a53f9fd22972b0` |

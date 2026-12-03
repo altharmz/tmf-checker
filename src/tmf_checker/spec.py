@@ -36,7 +36,7 @@ BUNDLED: dict[tuple[str, int], str] = {
     ("TMF637", 5): "TMF637-ProductInventory-v5.0.0.oas.yaml",
     ("TMF638", 4): "TMF638-ServiceInventory-v4.0.0.swagger.json",
     ("TMF638", 5): "TMF638-Service_Inventory_Management-v5.0.0.oas.yaml",
-    ("TMF639", 4): "TMF639-ResourceInventory-v4.0.0.swagger.json",
+    ("TMF639", 4): "TMF639_Resource_Inventory_Management_API_v4.0.0_swagger.json",
     ("TMF639", 5): "TMF639-Resource_Inventory_Management-v5.0.0.oas.yaml",
     ("TMF641", 4): "TMF641-ServiceOrdering-v4.1.0.swagger.json",
     ("TMF666", 4): "TMF666-Account-v4.0.0.swagger.json",
