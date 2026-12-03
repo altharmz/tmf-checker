@@ -184,3 +184,9 @@ def test_listen_on_all_interfaces_needs_a_callback_url(capsys):
     code, _, err = _run(capsys, None, "--allow-writes", "--listen", "0.0.0.0:0")
     assert code == 2
     assert "--callback-url" in err
+
+
+def test_an_unavailable_api_stops_the_run_with_no_gap_lines(capsys):
+    code, out, err = _run(capsys, Gaps(unavailable=True))
+    assert code == 2 and out == ""
+    assert "unavailable" in err and "503" in err

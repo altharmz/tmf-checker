@@ -128,10 +128,14 @@ tests prove both failures and the fix.
 
 ## Bundled specs
 
-TMF620, TMF622, TMF637, TMF666 and TMF678, each as v4 (Swagger 2.0) and v5 (OpenAPI 3.0),
-unmodified from [tmforum-apis](https://github.com/tmforum-apis) at pinned commits, with
+Twelve APIs, as v4 (Swagger 2.0) and, where TM Forum publishes one, v5 (OpenAPI 3.0):
+TMF620 Product Catalog, TMF622 Product Ordering, TMF629 Customer, TMF632 Party, TMF633
+Service Catalog (v4), TMF637 Product Inventory, TMF638 Service Inventory, TMF639 Resource
+Inventory, TMF641 Service Ordering (v4), TMF666 Account, TMF669 Party Role and TMF678
+Customer Bill (`tmf-checker specs` lists them). Unmodified from [tmforum-apis](https://github.com/tmforum-apis) at pinned commits, with
 recorded upstream hashes: [specs/README.md](src/tmf_checker/specs/README.md). Any other spec
-file can be passed with `--spec`.
+file can be passed with `--spec`. Every check runs on every resource of every bundled spec in
+the test suite, against a stub that refuses any body the spec does not allow.
 
 ## Safety
 

@@ -156,6 +156,38 @@ hub events, more APIs and the robustness check after.
       still has the three #189 kinds (`error-body malformed-json`, `location missing`,
       `href not-a-url`).
 
+- [x] More APIs (branch `m4-apis`, 2026-12-03): TMF629, TMF632, TMF633 (v4), TMF638,
+      TMF639, TMF641 (v4), TMF669 bundled, v4 and v5 where upstream has one. The files
+      FIWARE implements where upstream has two v4.0.0 files (spec-quirks #16).
+      `tests/test_all_specs.py` runs every check on every resource of every bundled spec
+      (64) against a strict stub that refuses invalid request bodies: no gap line, and
+      everything sent is valid. It found two value bugs (nested `_MVO` without `@type` in
+      TMF629 v5, a v4 reference without a required `@type` in TMF641), fixed.
+      **Decisions:** a delete event is judged as a partial representation (FIWARE sends
+      only the `id`; no public rule says more is needed); a 503 stops the run with exit
+      2, because a crashed backend turned every answer into gap lines.
+      **FIWARE 3.0.1, all seven, PostgreSQL backend** (its default; one shared database,
+      else cross-module references fail; Orion-LD 1.9.0 segfaulted twice under load):
+      every line read from its evidence, the likely bugs reproduced with curl. Besides the
+      #189 kinds (`error-body malformed-json` everywhere, `location missing`, `href
+      not-a-url`), all real by the OAS:
+      TMF632 `rewritten languageAbility[].isFavouriteLanguage` (`true` comes back
+      `false`); TMF633 `server-error featureSpecification.featureSpecCharacteristic` (any
+      characteristic: 500), `unimplemented` importJob/exportJob; TMF639 `dropped
+      resourceRelationship[].id`; TMF641 `dropped serviceOrderItem[].errorMessage[].timestamp`;
+      TMF669 `dropped characteristic[].value` (comes back `null`), `POST /hub unimplemented
+      404` (its own spec declares it). Hub with `--hub-query`: every expected event arrives.
+      Test-data lines on the way, gone with the right setup: `create-status` and `refused
+      relatedParty` (per-module databases), every line after an Orion crash (503).
+
+### Release scope (decided 2026-12-03)
+
+The next release (0.2.0) is the one to announce. In it: filters, `--profile`, `hub`, the
+twelve bundled APIs, the all-spec sweep. Before tagging: the robustness check (a 5xx for
+a spec-valid body; FIWARE answered 500 to a v4 `bundledProductOffering` without `id`, and
+TMF633 above), then the README status (no longer "pre-alpha" for read-only use), version
+bump and CHANGELOG section. After it: change events, more filter syntax.
+
 ### M1 task list (done 2026-11-22, branch `m1-spike`)
 
 - [x] `client.py` (stdlib, not httpx), `--header`, timeouts, redacted evidence log

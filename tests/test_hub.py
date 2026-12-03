@@ -109,3 +109,12 @@ def test_a_server_that_needs_a_query_is_checked_with_hub_query(tmf620):
 def test_a_refused_query_stops_the_check(tmf620):
     lines, _ = hub_lines(tmf620, Gaps(hub_status=400), hub_query="eventType={event}")
     assert lines == [f"{HUB} create-status query", f"{HUB} skipped hub no-subscription"]
+
+
+def test_a_delete_event_may_carry_only_the_id_but_a_create_event_may_not():
+    """v5 ProductOffering requires @type: an id-only create event lacks it, an id-only
+    delete event is a partial representation (not judged on `required`)."""
+    from tmf_checker.spec import Spec
+
+    lines, _ = hub_lines(Spec.bundled("TMF620", 5), Gaps(id_only_events=True))
+    assert lines == [f"{ON_CREATE} event-body event.productOffering.@type required"]

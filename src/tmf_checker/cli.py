@@ -14,7 +14,7 @@ import yaml
 
 from tmf_checker import __version__, profile, report, runner
 from tmf_checker.checks import Context, Unauthorized
-from tmf_checker.client import Client, TransportError
+from tmf_checker.client import Client, TransportError, Unavailable
 from tmf_checker.findings import compare, read_baseline, updated_baseline
 from tmf_checker.listener import Listener
 from tmf_checker.spec import BUNDLED, Spec
@@ -150,6 +150,9 @@ def _run(args: argparse.Namespace, listener: Listener | None) -> int:
         findings = runner.run(ctx, checks, args.resource)
     except Unauthorized as exc:
         print(f"error: {exc}", file=sys.stderr)
+        return 2
+    except Unavailable as exc:
+        print(f"error: the API is unavailable, no result: {exc}", file=sys.stderr)
         return 2
     except TransportError as exc:
         print(f"error: cannot reach the API: {exc}", file=sys.stderr)

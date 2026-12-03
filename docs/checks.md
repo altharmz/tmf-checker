@@ -57,7 +57,7 @@ A check that cannot judge says why, as a `skipped <check> <reason>` or an
 
 | Reason | Meaning |
 |---|---|
-| `forbidden` | the API answered 403 (a 401 stops the run instead: pass credentials with `--header`) |
+| `forbidden` | the API answered 403 (a 401 stops the run instead: pass credentials with `--header`; a 503 stops it too, with exit 2: a server that is down says nothing about conformance) |
 | `no-fixture` | a reference to another API (`relatedParty`, `agreement`) or a plain `...Id`, and no fixture for it; references are never made up |
 | `made-up-value` | a free string with no example, enum or preferred value was refused: the server may have a vocabulary. Give it in `values:` |
 | `conflict` | a 409: a conflict with some resource's state (a completed order), not with the attribute |
@@ -136,6 +136,10 @@ the cleanup, and deletes its subscriptions. A notification counts when its `even
 `@type` or the last segment of the path it was sent to names the event, and an object with
 the resource's `id` is in its body. The path is not judged: some servers POST to the
 callback itself, others append `/listener/<eventName>`.
+
+A delete event is judged as a partial representation, like a `fields=` answer: a missing
+required attribute inside `event` is not a gap (servers often send only the deleted
+resource's `id`), a wrong type or a null is.
 
 Nothing arriving at all is `skipped hub no-notifications`, never a gap. Once anything
 arrives, the callback is proven reachable and a missing notification is `event-missing`.

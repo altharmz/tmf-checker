@@ -17,6 +17,10 @@
    `/listener/<eventName>` to the callback, so the path is not judged.
 4. Unsubscribe: DELETE `/hub/{id}`; a refusal is `cleanup-failed`.
 
+A delete event is judged as a partial representation, like a `fields=` answer: inside
+`event`, a missing required attribute is not a gap (servers often send only the deleted
+resource's `id`, and no public rule says otherwise); a wrong type or a null still is.
+
 Lines are on the listener operation: `POST /listener/productOfferingCreateEvent
 event-missing create`, and `event-body <path> <keyword>` when a matched notification does
 not validate against the listener's request schema.
@@ -232,6 +236,12 @@ def _validate(ctx: Context, e: Expected, note: Notification) -> Iterator[Finding
     if not name:
         return
     for issue in issues(ctx.spec, name, note.json()):
+        if (
+            e.trigger == "delete"
+            and issue.keyword == "required"
+            and issue.path.startswith("event.")
+        ):
+            continue  # a delete event may carry only the identity of what was deleted
         yield ctx.finding(
             "POST",
             e.listener_path,

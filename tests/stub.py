@@ -77,6 +77,8 @@ class Gaps:
     skip_events: set[str] = field(default_factory=set)  # event names never sent
     bad_events: bool = False  # notifications with eventTime "yesterday"
     other_id_events: bool = False  # notifications name another resource's id
+    id_only_events: bool = False  # event payloads carry only the resource id
+    unavailable: bool = False  # every request answers 503 (a backend is down)
     unfiltered_silent: bool = False  # a subscription without `eventType=X` gets nothing
     # strict: 400 for a POST or merge-PATCH body that does not validate against the spec's
     # request schema (conformant, and proves what the run sends is valid)
@@ -104,6 +106,8 @@ class Stub:
         if self.gaps.notify == "none" or type_name in self.gaps.skip_events:
             return
         resource = {**obj, "id": "someone-else"} if self.gaps.other_id_events else obj
+        if self.gaps.id_only_events:
+            resource = {"id": resource["id"]}
         event: dict[str, Any] = {
             "eventId": str(uuid.uuid4()),
             "eventTime": "yesterday" if self.gaps.bad_events else "2026-01-01T00:00:00Z",
@@ -223,6 +227,9 @@ class _Handler(BaseHTTPRequestHandler):
     def _guard(self) -> bool:
         stub = self.stub
         stub.requests.append((self.command, self.path))
+        if stub.gaps.unavailable:
+            self._send(*stub.error(503, "The storage backend is currently not available."))
+            return False
         if stub.gaps.cookie and self.headers.get("Cookie") != stub.gaps.cookie:
             self._send(*stub.error(401, "Unauthorized"))
             return False
