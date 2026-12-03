@@ -18,7 +18,7 @@ cancellations and on-demand bills are never created.
 
 | Check | Sends | Gap kinds | Rule | Writes |
 |---|---|---|---|---|
-| `errors` | GET of an unknown id (a real id with a suffix, so syntax checks pass); with writes, a POST of malformed JSON | `error-status`, `error-body` | 404 / 400 with the spec's `Error` resource (v5: `@type: Error`) | no (the POST: yes) |
+| `errors` | GET of an unknown id (a real id with a suffix, so syntax checks pass); with writes, a POST of malformed JSON (404/405/501 to it: `unimplemented`, no create) | `error-status`, `error-body` | 404 / 400 with the spec's `Error` resource (v5: `@type: Error`) | no (the POST: yes) |
 | `lists` | GET of the collection, GET by id of the first 3 items, `limit=1`, `offset=1&limit=1` | `unimplemented`, `list-body`, `invalid`, `null-value`, `count-header`, `href`, `param-refused`, `paging-ignored`, `error-status listed-id` | Items validate against the resource schema (incl. `date-time`); count headers agree when present (spec-quirks #14); `href` is an http(s) URL of the item (TMF630); paging works (needs 2 items) | no |
 | `fields` | `fields=<attr>` on the list and by id, for an attribute the first item has | `fields-ignored`, `fields-dropped`, `param-refused` | TMF630: only the selection plus `id`, `href` and `@`-attributes | no |
 | `filters` | `<attr>=<value>` on the list, for a top-level string attribute the schema defines and two listed items hold different values of, with the first item's value | `filter-refused`, `filter-ignored`, `filter-empty`, `list-body` | TMF630 equality filter: only resources with that value come back, and the item that has it is not lost. Not sent: values with `,` (alternatives), `.` or operators, date-times. Not judged: items without the attribute, values differing only in case. Comma lists, operators and `sort` are not checked yet | no |
@@ -29,7 +29,7 @@ cancellations and on-demand bills are never created.
 | `roundtrip` | base + one optional attribute, GET it back; one level into object attributes | `refused`, `server-error`, `dropped`, `rewritten`, `unprobed` | An attribute the create schema defines is stored and returned as sent | yes |
 | `polymorphism` | base + `@baseType`, GET it back | `refused`, `dropped`, `rewritten` | TMF630 polymorphism. `@schemaLocation` is not sent: a server that validates against it would fetch a schema we cannot give | yes |
 | `patch-formats` | a PATCH of `description` (else `name`) to a new value, with each declared content type, read back | `content-type`, `content-type <type> ignored`, `unimplemented` | The spec lists the PATCH content types (spec-quirks #4); not a no-op, which a server may rightly refuse | yes |
-| `patch` | merge-PATCH of each optional attribute of the PATCH schema, read back | `read-only`, `server-error`, `dropped`, `rewritten` | An attribute the PATCH schema defines can be changed | yes |
+| `patch` | merge-PATCH of each optional attribute of the PATCH schema, read back; a refusal is repeated on a fresh resource before it is `read-only` | `read-only`, `server-error`, `dropped`, `rewritten` | An attribute the PATCH schema defines can be changed | yes |
 | `robustness` | base minus one required attribute (`without`); with it as another JSON type (`wrong-type`); an optional array as `[]` (`empty`, when the schema has no `minItems`); an optional object whose schema leaves `id` optional, without `id` (`no-id`) | `server-error`, `error-body` | A 5xx is never right: an invalid body gets a 4xx with the spec's `Error`, a valid one is taken. An invalid body accepted (leniency) and a refused empty array or id-less object (business rules) are not judged | yes |
 | `hub` | POST `/hub` with `callback` = the local listener; the base creates and the cleanup deletes; DELETE `/hub/{id}` | `unimplemented`, `create-status`, `invalid`, `event-missing`, `event-body`, `cleanup-failed` | A create or delete the spec has a `/listener/...CreateEvent` / `...DeleteEvent` for is notified, and the notification validates against that listener's schema. Runs with `--listen`: see below | yes |
 
@@ -148,7 +148,16 @@ arrives, the callback is proven reachable and a missing notification is `event-m
 `query` is optional and the OAS does not define its syntax, so by default the check makes
 one subscription without it. A server that notifies only subscriptions naming an event
 type gets `--hub-query 'eventType={event}'`: one subscription per expected event, `{event}`
-replaced by its name. Not checked yet: attribute-value-change and state-change events,
+replaced by its name.
+
+A server that queues deliveries and sends them in batches needs care: every PATCH probe of
+a full run is an attribute-value-change event queued ahead of the creates and deletes the
+check waits for. Run `--checks hub` on its own, or subscribe only to the expected events
+with `--hub-query`, and set `--event-wait` above the server's delivery interval. The
+subscription is deleted when the wait ends, and a server rightly drops what it had not
+sent yet.
+
+Not checked yet: attribute-value-change and state-change events,
 query filtering itself, and silence after unsubscribing.
 
 ## Values and fixtures
@@ -157,7 +166,8 @@ query filtering itself, and silence after unsubscribing.
 preferred value (`values:` below), the property's `example`, its first `enum` value, its
 format, the value the spec's examples use most for that property name (spec-quirks #15),
 its type. Names are unique per value (`tmf-checker-<run>-<n>`), and so are ids inside
-values (order items). A nested `X_MVO` value is completed as `X_FVO` requires.
+values (order items). A nested `X_MVO` value is completed with what `X_FVO` requires,
+but only with attributes `X_MVO` declares: a strict server refuses an undeclared one.
 
 A reference points at a resource of the API under test created by the run (never at the
 user's data, which a link could change), else at a fixture. `--fixtures FILE` (YAML) names

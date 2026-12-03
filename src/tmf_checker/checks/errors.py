@@ -2,7 +2,9 @@
 
 - GET of an unknown id: 404 and an `Error`. The id is a real one with a suffix, so a
   server that validates id syntax (URNs, UUIDs) still sees a well-formed id.
-- POST of malformed JSON (writes only, as it is a POST): 400 and an `Error`.
+- POST of malformed JSON (writes only, as it is a POST): 400 and an `Error`. A 404, 405
+  or 501 is `unimplemented`: the API serves no create (a read-only inventory), so it has
+  no malformed body to answer for.
 """
 
 from __future__ import annotations
@@ -39,6 +41,11 @@ def _unknown_id(ctx: Context, resource: Resource) -> Iterator[Finding]:
 def _malformed(ctx: Context, resource: Resource) -> Iterator[Finding]:
     response = ctx.client.request("POST", resource.collection, raw_body=MALFORMED)
     check_auth(response)
+    if response.status in NOT_IMPLEMENTED:  # a read-only API: no create to answer for
+        yield ctx.finding(
+            "POST", resource.collection, "unimplemented", str(response.status), response
+        )
+        return
     yield from _expect(ctx, "POST", resource.collection, response, 400, "malformed-json")
 
 

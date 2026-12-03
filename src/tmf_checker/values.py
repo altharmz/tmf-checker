@@ -249,11 +249,10 @@ class Values:
             # e.g. an ExternalIdentifier with its id
             full = ref.removesuffix("_MVO") + "_FVO"
             if full in self.spec.schemas:
-                full_schema = {"$ref": f"{self.spec.schemas_pointer}/{full}"}
-                required |= self.spec.required(full_schema)
-                # its properties too: some v5 specs' Extensible_MVO has none, so the
-                # required @type is only on the _FVO side (TMF629 Characteristic_MVO)
-                props = {**self.spec.properties(full_schema), **props}
+                # its required names, but only those the _MVO declares: a strict server
+                # refuses what the PATCH schema does not name ("unknown attribute"), and
+                # every v5 Extensible_MVO declares no @type
+                required |= self.spec.required({"$ref": f"{self.spec.schemas_pointer}/{full}"})
         out: dict[str, Any] = {}
         missed: str | None = None  # an optional reference that could not be built
         for prop, sub in props.items():

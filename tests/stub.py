@@ -63,6 +63,8 @@ class Gaps:
     refuse_noop_patch: bool = False  # 400 for a PATCH that changes nothing (allowed)
     ignore_json_patch: bool = False  # JSON Patch answers 200 but changes nothing
     patch_conflict: set[str] = field(default_factory=set)  # 409 when sent on PATCH (state)
+    # once a resource was PATCHed with this attribute, a PATCH of any other is refused (422)
+    poisoned_by: str | None = None
     refuse_base_type: bool = False  # 400 when @baseType is sent
     no_create: bool = False  # POST answers 405
     no_delete: bool = False  # DELETE answers 405
@@ -160,7 +162,7 @@ class Stub:
         return obj
 
     def view(self, obj: dict[str, Any], fields: str | None = None) -> dict[str, Any]:
-        out = {k: v for k, v in obj.items() if k not in self.gaps.drop}
+        out = {k: v for k, v in obj.items() if k not in self.gaps.drop and k[:1] != "_"}
         for k, v in self.gaps.rewrite.items():
             if k in out:  # a dict rewrites only the keys it names
                 out[k] = {**out[k], **v} if isinstance(v, dict) and isinstance(out[k], dict) else v
@@ -291,6 +293,9 @@ class _Handler(BaseHTTPRequestHandler):
         stub = self.stub
         collection, _, _ = self._route()
         raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if stub.gaps.no_create and collection != "hub":  # routing comes before parsing
+            self._send(*stub.error(405, "Method Not Allowed"))
+            return
         try:
             body = json.loads(raw)
         except ValueError:
@@ -305,9 +310,6 @@ class _Handler(BaseHTTPRequestHandler):
             if stub.v5:
                 answer["@type"] = "Hub"
             self._send(stub.gaps.hub_status, answer)
-            return
-        if stub.gaps.no_create:
-            self._send(*stub.error(405, "Method Not Allowed"))
             return
         if stub.gaps.crash_invalid and stub.invalid("POST", collection, body, force=True):
             self._send(*stub.error(500, "NullPointerException"))
@@ -383,6 +385,12 @@ class _Handler(BaseHTTPRequestHandler):
         if set(body) & stub.gaps.read_only:
             self._send(*stub.error(400, "Bad Request"))
             return
+        poison = stub.gaps.poisoned_by
+        if poison and obj.get("_poisoned") and poison not in body:
+            self._send(*stub.error(422, f"{poison}: the resource was changed"))
+            return
+        if poison and poison in body:
+            obj["_poisoned"] = True
         obj.update({k: v for k, v in body.items() if k not in stub.gaps.patch_drop})
         self._send(200, stub.view(obj))
 

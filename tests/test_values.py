@@ -154,12 +154,16 @@ def test_a_reference_points_only_at_the_class_it_names():
     assert tmf620.targets("RelatedPartyRefOrPartyRoleRef") == ["PartyRole", "Party"]
 
 
-def test_a_nested_merge_value_gets_the_type_its_full_value_requires():
-    """TMF629 v5's Extensible_MVO declares nothing; Characteristic_FVO requires @type."""
+def test_a_nested_merge_value_carries_only_what_its_merge_schema_declares():
+    """Characteristic_FVO requires @type, but Characteristic_MVO (through an empty
+    Extensible_MVO) does not declare it, and a strict server refuses an undeclared
+    attribute in a PATCH ("unknown attribute"): it is not sent."""
     spec = Spec.bundled("TMF629", 5)
     patch = spec.properties({"$ref": "#/components/schemas/Customer_MVO"})
     value = Values(spec, "t").value(patch["characteristic"], "characteristic")
-    assert value[0]["@type"] == "Characteristic"
+    assert "@type" not in value[0] and value[0]["name"]
+    create = spec.properties({"$ref": "#/components/schemas/Customer_FVO"})
+    assert Values(spec, "t").value(create["characteristic"], "characteristic")[0]["@type"]
 
 
 def test_a_v4_reference_gets_type_only_when_its_schema_requires_it():

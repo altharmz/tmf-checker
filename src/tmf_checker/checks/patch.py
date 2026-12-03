@@ -13,6 +13,10 @@
   409 is a conflict with the resource's state (TMF630), not proof the attribute is
   read-only, and is `unprobed <attr> conflict`.
   `state` and `status` are not probed: a refusal may be a transition rule, not a gap.
+  The probes share one resource, so an earlier one may have changed what a later one
+  meets (a bundle flag, a relationship); a refusal is `read-only` only when a fresh
+  resource made from the base body refuses the same PATCH too, else the probe goes on
+  with the fresh one.
 """
 
 from __future__ import annotations
@@ -21,7 +25,7 @@ from collections.abc import Iterator
 from typing import Any
 
 from tmf_checker.checks import NOT_IMPLEMENTED, Context, check_auth, item_path
-from tmf_checker.checks.create import SERVER_SET, diff, prepare, values
+from tmf_checker.checks.create import SERVER_SET, created_id, diff, post, prepare, values
 from tmf_checker.client import Response
 from tmf_checker.findings import Finding
 from tmf_checker.spec import Resource
@@ -119,6 +123,12 @@ def merge_type(types: list[str]) -> str | None:
     return None
 
 
+def _fresh(ctx: Context, resource: Resource, body: dict[str, Any]) -> str | None:
+    """A new resource from the base body, untouched by earlier probes (deleted at the end)."""
+    response, answer = post(ctx, resource, body)
+    return created_id(response, answer) if response.status != 202 else None
+
+
 def run_patch(ctx: Context, resource: Resource) -> Iterator[Finding]:
     creation, findings = _target(ctx, resource, "patch")
     yield from findings
@@ -152,6 +162,22 @@ def run_patch(ctx: Context, resource: Resource) -> Iterator[Finding]:
         if response.status == 409:
             yield ctx.finding("PATCH", item, "unprobed", f"{attr} conflict", response)
             continue
+        target = creation.id
+        if 400 <= response.status < 500 and not Values.made_up(attr, sent):
+            # earlier probes changed this resource (a bundle flag, a relationship): the
+            # refusal proves read-only only if a fresh resource refuses it too
+            fresh = _fresh(ctx, resource, creation.base)
+            if fresh is not None:
+                first, target = response, fresh
+                response = _patch(ctx, resource, fresh, {**base, attr: sent}, ctype)
+                if 400 <= response.status < 500 and response.status != 409:
+                    yield ctx.finding(
+                        "PATCH", item, "read-only", attr, response, first=first.evidence()
+                    )
+                    continue
+        if response.status == 409:
+            yield ctx.finding("PATCH", item, "unprobed", f"{attr} conflict", response)
+            continue
         if 400 <= response.status < 500:
             if Values.made_up(attr, sent):
                 yield ctx.finding("PATCH", item, "unprobed", f"{attr} made-up-value", response)
@@ -164,7 +190,7 @@ def run_patch(ctx: Context, resource: Resource) -> Iterator[Finding]:
         if response.status == 202:
             yield ctx.finding("PATCH", item, "unprobed", f"{attr} async", response)
             continue
-        read = ctx.client.get(item_path(resource, creation.id))
+        read = ctx.client.get(item_path(resource, target))
         check_auth(read)
         body = read.json()
         if not read.ok or not isinstance(body, dict):

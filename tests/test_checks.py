@@ -586,3 +586,26 @@ def test_robustness_sends_an_object_without_its_id_only_where_the_schema_allows_
         Spec.bundled("TMF620", 5), Gaps(crash_no_id=True), checks=("robustness",), writes=True
     )
     assert line in v4 and line not in v5
+
+
+def test_a_patch_refused_because_of_an_earlier_probe_is_not_read_only(tmf620):
+    """The probes share one resource; a refusal caused by what an earlier probe changed
+    goes away on a fresh resource. A refusal that a fresh resource repeats is kept."""
+    lines, _ = probe(tmf620, Gaps(poisoned_by="description"), checks=("patch",), writes=True)
+    assert [line for line in lines if " read-only " in line] == []
+    lines, _ = probe(
+        tmf620,
+        Gaps(poisoned_by="description", read_only={"isBundle"}),
+        checks=("patch",),
+        writes=True,
+    )
+    assert [line for line in lines if " read-only " in line] == [f"{PATCH} read-only isBundle"]
+
+
+def test_malformed_json_on_an_api_without_create_is_unimplemented(tmf620):
+    """A read-only API answers 405 to any POST: no create, so no malformed body to judge."""
+    lines, _ = probe(tmf620, Gaps(no_create=True), checks=("errors",), writes=True)
+    assert f"{CREATE} unimplemented 405" in lines
+    assert not [line for line in lines if "malformed-json" in line]
+    lines, _ = probe(tmf620, Gaps(malformed_status=500), checks=("errors",), writes=True)
+    assert [line for line in lines if "malformed-json" in line]
