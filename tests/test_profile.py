@@ -140,7 +140,7 @@ def test_unimplemented_optional_patch_is_a_skip(tmf620):
 def test_unimplemented_optional_create_is_a_skip(tmf620):
     gaps = Gaps(no_create=True)
     lines, _ = probe(tmf620, gaps, checks=("location",), writes=True)
-    assert f"{CREATE} create-status minimal" in lines
+    assert f"{CREATE} unimplemented 405" in lines  # a gap without a profile
     optional = {PO: {"operations": ["list"]}}
     lines, stub = probe(tmf620, gaps, checks=("location",), writes=True, profile=optional)
     assert lines == [f"{CREATE} skipped location optional-operation"]

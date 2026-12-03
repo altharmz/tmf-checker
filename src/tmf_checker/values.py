@@ -35,7 +35,7 @@ from typing import Any
 
 from tmf_checker.spec import Spec
 
-SUFFIXES = ("_FVO", "_MVO", "_Create", "_Update")
+SUFFIXES = ("_FVO", "_MVO", "_Create", "_Update", "_RES")  # _RES: newer v5 files
 PLACEHOLDER = "tmf-checker"  # a free string with no example, preferred value or enum
 MAX_DEPTH = 4
 REF_FIELDS = {"id", "href", "name", "@type", "@referredType"}
@@ -55,6 +55,19 @@ SERVER_MANAGED = {
 
 class Unbuildable(Exception):  # noqa: N818 - a reason, not an error
     """No value can be built; `str(exc)` is `<reason> <attribute>`."""
+
+
+def _fits(value: Any, kind: str | None) -> bool:
+    """A scalar example of the schema's type: some examples are not (TMF670 v4 gives the
+    boolean `isPreferred` the example `"True"`)."""
+    if kind == "boolean":
+        return isinstance(value, bool)
+    if kind in ("integer", "number"):
+        ok = (int,) if kind == "integer" else (int, float)
+        return isinstance(value, ok) and not isinstance(value, bool)
+    if kind == "string":
+        return isinstance(value, str)
+    return True
 
 
 def class_name(schema_name: str) -> str:
@@ -117,7 +130,7 @@ class Values:
     @contextmanager
     def scope(self, resource_class: str | None) -> Iterator[None]:
         """Build values for this resource class (for class-scoped preferred values)."""
-        self._scopes.append(resource_class or "")
+        self._scopes.append(class_name(resource_class) if resource_class else "")
         try:
             yield
         finally:
@@ -185,7 +198,12 @@ class Values:
             raise Unbuildable(f"too-deep {name}")
         ref = _ref_name(schema)
         if self.is_reference(ref):
-            return self._reference(ref, name, depth)
+            try:
+                return self._reference(ref, name, depth)
+            except Unbuildable:
+                if not str(ref).endswith("OrValue"):
+                    raise
+                return self._by_value(ref, name, depth)
         resolved = self.spec.resolve(schema)
         one_of = resolved.get("oneOf") or resolved.get("anyOf")
         if one_of:
@@ -200,7 +218,7 @@ class Values:
             # an id inside a value (an order item's): unique, siblings must not collide
             self._names += 1
             return f"{example if isinstance(example, str) else 'tmf-checker'}-{self._names}"
-        if example is not None and plain and not is_id_string(name):
+        if example is not None and plain and not is_id_string(name) and _fits(example, kind):
             return example
         if resolved.get("enum"):
             first = resolved["enum"][0]
@@ -239,8 +257,31 @@ class Values:
             return f"tmf-checker-{self.run_id}-{self._names}"
         return PLACEHOLDER
 
+    def _type_value(self, schema: dict[str, Any], ref: str) -> Any:
+        """A required `@type`: the class name, unless the spec makes `@type` a vocabulary
+        of its own (TMF670 v4 PaymentMethod: cash, bankCard, ...). The create schema may
+        leave it a free string that the resource schema enumerates: the enum wins, so
+        what is created is also valid when read (spec-quirks #20)."""
+        enum = self.spec.resolve(schema).get("enum")
+        if not enum:
+            base = re.sub(r"_(Create|FVO|MVO|Update)$", "", ref)
+            pointer = {"$ref": f"{self.spec.schemas_pointer}/{base}"}
+            if base != ref and base in self.spec.schemas:
+                enum = self.spec.resolve(self.spec.properties(pointer).get("@type", {})).get("enum")
+        if not enum:
+            return class_name(ref)
+        found, preferred = self._preferred("@type")  # a server may support only some kinds
+        return preferred if found and preferred in enum else enum[0]
+
     def _object(
-        self, schema: dict[str, Any], ref: str | None, depth: int, *, optional: bool, name: str
+        self,
+        schema: dict[str, Any],
+        ref: str | None,
+        depth: int,
+        *,
+        optional: bool,
+        name: str,
+        partial: bool = False,  # an optional reference that cannot be built is left out
     ) -> dict[str, Any]:
         props = self.spec.properties(schema)
         required = self.spec.required(schema)
@@ -258,7 +299,7 @@ class Values:
         for prop, sub in props.items():
             if prop in required:
                 if prop == "@type" and ref:
-                    out[prop] = class_name(ref)
+                    out[prop] = self._type_value(sub, ref)
                 else:
                     out[prop] = self._value(sub, prop, depth + 1)
             elif optional and depth > 0 and self._is_plain_scalar(prop, sub):
@@ -269,8 +310,25 @@ class Values:
                 except Unbuildable:
                     missed = missed or prop
         has_ref = any(self.is_reference(_ref_name(props[p])) for p in out if p in props)
-        if missed and not has_ref:
+        if missed and not has_ref and not partial:
             raise Unbuildable(f"no-fixture {name or missed}")
+        return out
+
+    def _by_value(self, schema_name: str, name: str, depth: int) -> dict[str, Any]:
+        """A `...RefOrValue` with nothing to refer to, sent as a value, which the spec
+        allows (TMF676 v4 `paymentMethod`): the value branch of a v5 `oneOf`, or the v4
+        schema itself, without the reference's `id`, `href` and `@referredType`."""
+        pointer = {"$ref": f"{self.spec.schemas_pointer}/{schema_name}"}
+        branches = self.spec.resolve(pointer).get("oneOf") or []
+        value = next((b for b in branches if not self.is_reference(_ref_name(b))), None)
+        target = value or pointer
+        target_name = _ref_name(target) or schema_name
+        out = self._object(target, target_name, depth, optional=True, name=name, partial=True)
+        out = {k: v for k, v in out.items() if k not in ("id", "href", "@referredType")}
+        if not {k for k in out if not k.startswith("@")}:
+            raise Unbuildable(f"no-fixture {name or schema_name}")
+        if value is not None and "@type" in self.spec.properties(target):
+            out["@type"] = class_name(target_name)  # selects the value branch
         return out
 
     def _is_plain_scalar(self, prop: str, schema: dict[str, Any]) -> bool:

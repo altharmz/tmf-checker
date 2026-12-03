@@ -4,7 +4,7 @@ import pytest
 
 from tmf_checker.spec import Spec
 from tmf_checker.validate import errors
-from tmf_checker.values import Unbuildable, Values
+from tmf_checker.values import Unbuildable, Values, class_name
 
 FOUND = {"id": "42", "href": "https://x/42", "name": "n"}
 
@@ -177,3 +177,67 @@ def test_a_v4_reference_gets_type_only_when_its_schema_requires_it():
         Spec.bundled("TMF620", 4), "t", refs=fixtures.get, extra_classes=fixtures
     ).value({"$ref": "#/definitions/RelatedParty"}, "relatedParty")
     assert "@type" not in optional
+
+
+def test_an_example_of_another_type_is_not_used():
+    """TMF670 v4 gives the boolean isPreferred the example "True" (spec-quirks #19); an
+    example of the right type is still used."""
+    spec = Spec.bundled("TMF670", 4)
+    props = spec.properties({"$ref": "#/definitions/PaymentMethod_Create"})
+    assert props["isPreferred"].get("example") == "True"
+    assert Values(spec, "t").value(props["isPreferred"], "isPreferred") is True
+    assert Values(spec, "t").value({"type": "string", "example": "card"}, "x") == "card"
+
+
+def test_a_type_vocabulary_gives_its_first_value_and_a_class_name_otherwise():
+    """TMF670 v4 PaymentMethod_Create leaves @type a free string that PaymentMethod
+    enumerates (spec-quirks #20): the created resource must be valid when read too."""
+    spec = Spec.bundled("TMF670", 4)
+    body = Values(spec, "t").minimal({"$ref": "#/definitions/PaymentMethod_Create"})
+    enum = spec.properties({"$ref": "#/definitions/PaymentMethod"})["@type"]["enum"]
+    assert body["@type"] == enum[0]
+    tmf620 = Spec.bundled("TMF620", 5)
+    body = Values(tmf620, "t").minimal({"$ref": "#/components/schemas/ProductOffering_FVO"})
+    assert body["@type"] == "ProductOffering"
+
+
+def test_a_preferred_type_is_used_only_from_the_spec_vocabulary():
+    """`values: {"@type": tokenizedCard}` picks a kind a server supports; a value outside
+    the enum (or a class name the spec does not enumerate) is not taken."""
+    spec = Spec.bundled("TMF670", 4)
+    schema = {"$ref": "#/definitions/PaymentMethod_Create"}
+    assert Values(spec, "t", preferred={"@type": "tokenizedCard"}).minimal(schema)["@type"] == (
+        "tokenizedCard"
+    )
+    assert Values(spec, "t", preferred={"@type": "nonsense"}).minimal(schema)["@type"] == "cash"
+    tmf620 = Spec.bundled("TMF620", 5)
+    body = Values(tmf620, "t", preferred={"@type": "cash"}).minimal(
+        {"$ref": "#/components/schemas/ProductOffering_FVO"}
+    )
+    assert body["@type"] == "ProductOffering"
+
+
+def test_a_res_schema_names_its_class_for_scopes_and_base_types():
+    """Newer v5 files name the resource schema `Resource_RES` (TMF639, TMF677): class
+    scoped preferred values use `Resource.<attr>`, as for every other resource."""
+    spec = Spec.bundled("TMF639", 5)
+    resource = next(r for r in spec.resources() if r.collection == "/resource")
+    assert resource.schema == "Resource_RES" and class_name(resource.schema) == "Resource"
+    values = Values(spec, "t", preferred={"Resource.description": "scoped"})
+    with values.scope(resource.schema):
+        assert values.value({"type": "string"}, "description") == "scoped"
+
+
+def test_a_ref_or_value_without_a_fixture_is_sent_as_a_value():
+    """TMF676 v4 `paymentMethod` is a PaymentMethodRefOrValue: with nothing to refer to,
+    a value is valid by the spec. A plain reference without a fixture still cannot be built."""
+    spec = Spec.bundled("TMF676", 4)
+    value = Values(spec, "t").value({"$ref": "#/definitions/PaymentMethodRefOrValue"}, "pm")
+    assert value["name"] and not {"id", "href", "@referredType"} & set(value)
+    assert errors(spec, "PaymentMethodRefOrValue", value) == []
+    tmf620 = Spec.bundled("TMF620", 5)
+    value = Values(tmf620, "t").value({"$ref": "#/components/schemas/AttachmentRefOrValue"}, "a")
+    assert value["@type"] == "Attachment" and "id" not in value
+    assert errors(tmf620, "AttachmentRefOrValue", value) == []
+    with pytest.raises(Unbuildable):
+        Values(tmf620, "t").value({"$ref": "#/components/schemas/ProductOfferingRef"}, "po")

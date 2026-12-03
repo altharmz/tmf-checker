@@ -21,6 +21,9 @@ All notable changes are listed here. The format follows
   `event-missing` and `event-body`. Options `--callback-url`, `--event-wait` and
   `--hub-query` (one subscription per event, e.g. `eventType={event}`). Nothing arriving at
   all is a skip (`no-notifications`), since an unreachable callback looks the same.
+  It runs as its own phase before the other checks, with a resource of its own that it
+  creates and deletes at once, so a server that queues deliveries in order does not hold
+  its events behind the other checks' change events.
 
 - Check `robustness` (default with `--allow-writes`): creates without a required attribute,
   with one of another JSON type, with an empty optional array, and with an optional object
@@ -32,6 +35,15 @@ All notable changes are listed here. The format follows
 - Seven more bundled APIs: TMF629 Customer, TMF632 Party, TMF633 Service Catalog (v4),
   TMF638 Service Inventory, TMF639 Resource Inventory, TMF641 Service Ordering (v4) and
   TMF669 Party Role.
+- Eleven more bundled APIs: TMF621 Trouble Ticket, TMF635 Usage, TMF644 Privacy, TMF667
+  Document, TMF677
+  Usage Consumption, TMF679 Product Offering Qualification, TMF683 Party Interaction (v4
+  and v5), and TMF654 Prepay Balance, TMF670 Payment Method, TMF676 Payment, TMF681
+  Communication (v4; upstream has no v5).
+- A resource the spec offers no DELETE for (TMF676 payments and refunds) is created only
+  with `--allow-orders` (`skipped <check> undeletable` without it); what the run leaves
+  is `skipped cleanup no-delete-operation`, with the ids, instead of a `cleanup-failed`
+  gap.
 - A 503 answer stops the run with exit 2 ("the API is unavailable") instead of being
   reported as gaps.
 
@@ -44,6 +56,17 @@ All notable changes are listed here. The format follows
   resource made from the base body before it is a gap.
 - `errors`: a POST of malformed JSON answered 404, 405 or 501 (an API with no create, such
   as a read-only inventory) is `unimplemented`, not `error-status malformed-json`.
+- A `...RefOrValue` attribute with no fixture to refer to is sent as a value, which the
+  spec allows (TMF676 v4 `paymentMethod`), instead of skipping the resource.
+- Newer v5 files name the resource schema `<Class>_RES` (TMF639, TMF677): `polymorphism`
+  sent `@baseType: Resource_RES`, and class-scoped `values:` needed `Resource_RES.<attr>`.
+  Both now use the class name.
+- A create answered 405 or 501, or 404 when a GET of the collection is 404 too, is
+  `unimplemented <status>` instead of `create-status minimal` (a 404 alone may be about a
+  reference in the body, so it stays `create-status`).
+- A scalar example of another JSON type than its property (TMF670 v4 `isPreferred:
+  "True"`) is no longer sent; a required `@type` that the spec enumerates (TMF670 v4
+  payment method kinds) gets an enum value instead of the class name.
 - A v4 reference whose schema requires `@type` (TMF641 `RelatedParty`) is sent with it.
 
 ## [0.1.0] - 2026-11-23

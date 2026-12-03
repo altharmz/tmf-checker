@@ -256,7 +256,8 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--allow-orders",
         action="store_true",
-        help="also create orders (they start real processes: provisioning, billing)",
+        help="also create orders (they start real processes: provisioning, billing) and "
+        "resources the spec offers no DELETE for (payments), which stay",
     )
     run.add_argument(
         "--fixtures",

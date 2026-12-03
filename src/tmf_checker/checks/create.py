@@ -42,7 +42,7 @@ from tmf_checker.checks import NOT_IMPLEMENTED, Context, Forbidden, check_auth, 
 from tmf_checker.client import Response
 from tmf_checker.findings import Finding
 from tmf_checker.spec import Resource
-from tmf_checker.values import SERVER_MANAGED, Unbuildable, Values, is_id_string
+from tmf_checker.values import SERVER_MANAGED, Unbuildable, Values, class_name, is_id_string
 
 SERVER_SET = {"id", "href", "lastUpdate"}  # lastUpdate: docs/spec-quirks.md #9
 VALIDATION = (400, 422)  # a refusal of the body itself; 409 is a conflict with state
@@ -70,12 +70,26 @@ def created_id(response: Response | None, body: dict[str, Any]) -> str | None:
     return location.rstrip("/").rsplit("/", 1)[-1] if location else None
 
 
+def _unimplemented(ctx: Context, resource: Resource, response: Response) -> bool:
+    """The server has no create here: 405 or 501, or a 404 that a GET of the collection
+    repeats (a 404 alone may be about a reference in the body)."""
+    if response.status in (405, 501):
+        return True
+    if response.status != 404:
+        return False
+    listed = ctx.client.get(resource.collection)
+    return listed.status == 404
+
+
 def task_reason(ctx: Context, resource: Resource) -> str | None:
     name = resource.collection.strip("/")
     if name.endswith("Job") or name.startswith("cancel") or name.endswith("OnDemand"):
         return "task-resource"
     if name.endswith("Order") and not ctx.allow_orders:
         return "orders-not-allowed"
+    if resource.item and not resource.op("DELETE", item=True) and not ctx.allow_orders:
+        # the run could not delete it (TMF676 payments): it stays, like an order's effects
+        return "undeletable"
     return None
 
 
@@ -179,6 +193,14 @@ def base_create(ctx: Context, resource: Resource) -> Creation:
             and ctx.profile.optional_operation("POST", resource.collection)
         ):
             creation.skip = "optional-operation"
+            return creation
+        if _unimplemented(ctx, resource, response):
+            creation.skip = "unimplemented"
+            creation.findings.append(
+                ctx.finding(
+                    "POST", resource.collection, "unimplemented", str(response.status), response
+                )
+            )
             return creation
         if 400 <= response.status < 500:
             _discover(ctx, resource, schema, minimal, response, creation)
@@ -323,7 +345,7 @@ def prepare(ctx: Context, resource: Resource, check: str) -> tuple[Creation | No
             reason = "async"
         if reason is None:
             return creation, list(creation.findings)
-        if reason == "create-refused":
+        if reason in ("create-refused", "unimplemented"):
             return None, list(creation.findings)
     return None, [ctx.finding("POST", path, "skipped", f"{check} {reason}")]
 
@@ -449,7 +471,8 @@ def run_polymorphism(ctx: Context, resource: Resource) -> Iterator[Finding]:
     yield from findings
     if creation is None or creation.id is None or not resource.op("GET", item=True):
         return
-    yield from probe(ctx, resource, creation.base, "@baseType", resource.schema)[0]
+    base_type = class_name(resource.schema)  # the class, not `Resource_RES`
+    yield from probe(ctx, resource, creation.base, "@baseType", base_type)[0]
 
 
 def probe(
@@ -575,11 +598,9 @@ def cleanup(ctx: Context) -> Iterator[Finding]:
         )
     for (_, no_delete), entries in by_type.items():
         resource, _, response = entries[0]
-        yield ctx.finding(
-            "DELETE",
-            resource.item or resource.collection,
-            "cleanup-failed",
-            "no-delete-operation" if no_delete else "delete-refused",
-            response,
-            ids=[rid for _, rid, _ in entries],
-        )
+        ids = [rid for _, rid, _ in entries]
+        path = resource.item or resource.collection
+        if no_delete:  # the spec offers no DELETE: not the server's gap, but they stay
+            yield ctx.finding("DELETE", path, "skipped", "cleanup no-delete-operation", ids=ids)
+        else:
+            yield ctx.finding("DELETE", path, "cleanup-failed", "delete-refused", response, ids=ids)
