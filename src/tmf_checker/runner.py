@@ -17,6 +17,7 @@ from tmf_checker.checks import (
     missing,
     patch,
     profile,
+    robustness,
 )
 from tmf_checker.findings import Finding, unique_sorted
 from tmf_checker.spec import Resource
@@ -37,10 +38,19 @@ CHECKS: dict[str, tuple[CheckFn, bool]] = {
     "polymorphism": (create.run_polymorphism, True),
     "patch-formats": (patch.run_formats, True),
     "patch": (patch.run_patch, True),
+    "robustness": (robustness.run, True),
     "hub": (hub.run, True),
 }
 DEFAULT_READ = ("errors", "lists", "fields", "filters")  # `missing` is opt-in: see its docstring
-DEFAULT_WRITE = ("location", "requires", "roundtrip", "polymorphism", "patch-formats", "patch")
+DEFAULT_WRITE = (
+    "location",
+    "requires",
+    "roundtrip",
+    "polymorphism",
+    "patch-formats",
+    "patch",
+    "robustness",
+)
 
 
 # they read what the write checks created, so they run after them

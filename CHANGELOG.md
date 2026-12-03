@@ -22,6 +22,11 @@ All notable changes are listed here. The format follows
   `--hub-query` (one subscription per event, e.g. `eventType={event}`). Nothing arriving at
   all is a skip (`no-notifications`), since an unreachable callback looks the same.
 
+- Check `robustness` (default with `--allow-writes`): creates without a required attribute,
+  with one of another JSON type, with an empty optional array, and with an optional object
+  without its `id`. A 5xx is `server-error <probe> <attr>`; a 4xx without the `Error` body
+  is `error-body <probe> <attr>`. Existing baselines may see new lines from it.
+
 ### Changed
 
 - Seven more bundled APIs: TMF629 Customer, TMF632 Party, TMF633 Service Catalog (v4),

@@ -18,6 +18,7 @@ ALL = (
     "polymorphism",
     "patch-formats",
     "patch",
+    "robustness",
 )
 PATCH = "TMF620 PATCH /productOffering/{id}"
 LIST = "TMF620 GET /productOffering"
@@ -536,3 +537,52 @@ def test_missing_does_not_read_one_level_into_values_the_run_sent(tmf620):
         tmf620, gaps, checks=("missing", "roundtrip"), writes=True, resource="productOfferingPrice"
     )
     assert "TMF620 GET /productOfferingPrice/{id} missing pricingLogicAlgorithm.href" in lines
+
+
+# -- robustness ----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("gaps", "line"),
+    [
+        (Gaps(crash_invalid=True), f"{CREATE} server-error without name"),
+        (Gaps(crash_invalid=True), f"{CREATE} server-error wrong-type name"),
+        (Gaps(crash_empty=True), f"{CREATE} server-error empty attachment"),
+        (Gaps(strict=True, plain_errors=True), f"{CREATE} error-body without name"),
+        (Gaps(strict=True, plain_errors=True), f"{CREATE} error-body wrong-type name"),
+    ],
+    ids=[
+        "crash-without",
+        "crash-wrong-type",
+        "crash-empty",
+        "error-body",
+        "error-body-type",
+    ],
+)
+def test_robustness_gap_is_found(tmf620, gaps, line):
+    lines, _ = probe(tmf620, gaps, checks=("robustness",), writes=True)
+    assert line in lines
+
+
+def test_robustness_does_not_judge_leniency_or_a_refused_empty_array(tmf620):
+    """An invalid body accepted (the default stub) and a 4xx with an Error body are fine;
+    a refused empty array is not judged, even with a plain-text body."""
+    lenient, _ = probe(tmf620, checks=("robustness",), writes=True)
+    strict, _ = probe(tmf620, Gaps(strict=True), checks=("robustness",), writes=True)
+    assert gaps_only(lenient) == [] and gaps_only(strict) == []
+    plain, _ = probe(
+        tmf620, Gaps(strict=True, plain_errors=True), checks=("robustness",), writes=True
+    )
+    assert not [line for line in plain if " empty " in line]
+
+
+def test_robustness_sends_an_object_without_its_id_only_where_the_schema_allows_it():
+    """v4 BundledProductOffering has an optional id; v5's requires it, so nothing is sent."""
+    line = f"{CREATE} server-error no-id bundledProductOffering"
+    v4, _ = probe(
+        Spec.bundled("TMF620", 4), Gaps(crash_no_id=True), checks=("robustness",), writes=True
+    )
+    v5, _ = probe(
+        Spec.bundled("TMF620", 5), Gaps(crash_no_id=True), checks=("robustness",), writes=True
+    )
+    assert line in v4 and line not in v5

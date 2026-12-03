@@ -77,6 +77,9 @@ class Gaps:
     skip_events: set[str] = field(default_factory=set)  # event names never sent
     bad_events: bool = False  # notifications with eventTime "yesterday"
     other_id_events: bool = False  # notifications name another resource's id
+    crash_invalid: bool = False  # 500 for a create body the spec does not allow
+    crash_empty: bool = False  # 500 for a create with an empty array
+    crash_no_id: bool = False  # 500 for a create with an object (or list of them) without id
     id_only_events: bool = False  # event payloads carry only the resource id
     unavailable: bool = False  # every request answers 503 (a backend is down)
     unfiltered_silent: bool = False  # a subscription without `eventType=X` gets nothing
@@ -170,9 +173,9 @@ class Stub:
                 out = {k: v for k, v in out.items() if k not in fields.split(",")}
         return out
 
-    def invalid(self, method: str, collection: str, body: Any) -> list[str]:
+    def invalid(self, method: str, collection: str, body: Any, force: bool = False) -> list[str]:
         """What a strict server refuses in a request body: its schema issues."""
-        if not self.gaps.strict:
+        if not self.gaps.strict and not force:
             return []
         path = f"/{collection}" if method == "POST" else f"/{collection}/{{id}}"
         op = next((o for o in self.spec.operations() if (o.method, o.path) == (method, path)), None)
@@ -305,6 +308,20 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if stub.gaps.no_create:
             self._send(*stub.error(405, "Method Not Allowed"))
+            return
+        if stub.gaps.crash_invalid and stub.invalid("POST", collection, body, force=True):
+            self._send(*stub.error(500, "NullPointerException"))
+            return
+        if stub.gaps.crash_no_id and any(
+            (isinstance(v, dict) and "id" not in v)
+            or (isinstance(v, list) and v and isinstance(v[0], dict) and "id" not in v[0])
+            for k, v in body.items()
+            if k == "bundledProductOffering"
+        ):
+            self._send(*stub.error(500, "NullPointerException"))
+            return
+        if stub.gaps.crash_empty and any(v == [] for v in body.values()):
+            self._send(*stub.error(500, "IndexOutOfBoundsException"))
             return
         if problems := stub.invalid("POST", collection, body):
             self._send(*stub.error(400, "; ".join(problems)))
