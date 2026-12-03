@@ -1,10 +1,15 @@
 """Every check proven both ways against the stub: silent on a conformant server (the
 `clean` tests), and each deliberate gap found with its exact line."""
 
+import json
+
 import pytest
 
 from tests.conftest import probe, seed
-from tests.stub import Gaps
+from tests.stub import Gaps, serve
+from tmf_checker import runner
+from tmf_checker.checks import Context
+from tmf_checker.client import Client
 from tmf_checker.spec import Spec
 
 ALL = (
@@ -609,3 +614,61 @@ def test_malformed_json_on_an_api_without_create_is_unimplemented(tmf620):
     assert not [line for line in lines if "malformed-json" in line]
     lines, _ = probe(tmf620, Gaps(malformed_status=500), checks=("errors",), writes=True)
     assert [line for line in lines if "malformed-json" in line]
+
+
+def test_a_resource_without_delete_needs_allow_orders_and_its_leftovers_are_skips():
+    """TMF676 v4 payments have no DELETE: the run would leave them, so they are created
+    only with --allow-orders, and what stays is listed as a skip, not a gap."""
+    spec = Spec.bundled("TMF676", 4)
+    fixtures = {c: {"id": f"f-{c}", "href": f"/f/{c}"} for c in ("Account", "PaymentMethod")}
+    lines, stub = probe(
+        spec, checks=("roundtrip",), writes=True, resource="payment", count=0, fixtures=fixtures
+    )
+    assert "TMF620 POST /payment skipped roundtrip undeletable" in lines
+    assert not any(method == "POST" for method, _ in stub.requests)
+    lines, stub = probe(
+        spec,
+        checks=("roundtrip",),
+        writes=True,
+        resource="payment",
+        orders=True,
+        fixtures=fixtures,
+        count=0,
+    )
+    assert any(method == "POST" for method, _ in stub.requests)
+    assert "TMF620 DELETE /payment/{id} skipped cleanup no-delete-operation" in lines
+    assert gaps_only(lines) == []
+
+
+@pytest.mark.parametrize(
+    ("gaps", "line"),
+    [
+        (Gaps(no_create=True), f"{CREATE} unimplemented 405"),
+        (Gaps(absent={"productOffering"}), f"{CREATE} unimplemented 404"),
+    ],
+)
+def test_a_create_the_server_does_not_serve_is_unimplemented(tmf620, gaps, line):
+    lines, _ = probe(tmf620, gaps, checks=("roundtrip",), writes=True, count=0)
+    assert line in lines
+    assert not [x for x in lines if "create-status" in x]
+
+
+def test_a_404_to_a_create_on_a_listed_collection_is_not_unimplemented(tmf620):
+    """A 404 may be about a reference in the body: unimplemented only when GET agrees."""
+    lines, _ = probe(tmf620, Gaps(post_not_found=True), checks=("roundtrip",), writes=True)
+    assert f"{CREATE} create-status minimal" in lines
+    assert not [x for x in lines if " unimplemented " in x]
+
+
+def test_polymorphism_sends_the_class_name_as_base_type():
+    """TMF639 v5 names its resource schema `Resource_RES`; @baseType is a class name."""
+    spec = Spec.bundled("TMF639", 5)
+    with serve(spec, Gaps()) as stub:
+        ctx = Context("TMF639", spec, Client(stub.base_url), "poly", allow_writes=True)
+        runner.run(ctx, ("polymorphism",), ["resource"])
+    sent = [
+        json.loads(r.request_body)
+        for r in ctx.client.log
+        if r.method == "POST" and r.request_body and b"@baseType" in r.request_body
+    ]
+    assert sent and {body["@baseType"] for body in sent} == {"Resource"}

@@ -21,6 +21,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from tmf_checker.spec import Spec, schema_name
 from tmf_checker.validate import issues
+from tmf_checker.values import Unbuildable, Values
 
 ALWAYS = {"id", "href"}
 
@@ -67,6 +68,8 @@ class Gaps:
     poisoned_by: str | None = None
     refuse_base_type: bool = False  # 400 when @baseType is sent
     no_create: bool = False  # POST answers 405
+    post_not_found: bool = False  # POST answers 404 (as for an unknown reference); GET works
+    absent: set[str] = field(default_factory=set)  # collections not served: 404 to anything
     no_delete: bool = False  # DELETE answers 405
     refuse_referenced_delete: bool = False  # DELETE answers 409 while another resource refers
     cookie: str | None = None  # when set, requests without this Cookie answer 401
@@ -140,6 +143,24 @@ class Stub:
 
     # -- data -----------------------------------------------------------------------------
 
+    def _server_required(self, collection: str, obj: dict[str, Any]) -> None:
+        """What the resource schema requires and the create left out, the server sets
+        (TMF654 v4 `status`), as a conformant server would."""
+        resource = next(r for r in self.spec.resources() if r.collection == f"/{collection}")
+        op = resource.op("GET", item=True) or resource.op("GET")
+        schema = self.spec.response_schema(op, "200") if op else None
+        if schema is None:
+            return
+        if self.spec.resolve(schema).get("type") == "array":
+            schema = self.spec.resolve(schema).get("items", {})
+        props = self.spec.properties(schema)
+        for attr in self.spec.required(schema) - set(obj):
+            if attr in props and not attr.startswith("@"):
+                try:
+                    obj[attr] = Values(self.spec, "stub").value(props[attr], attr)
+                except Unbuildable:
+                    pass
+
     def add(self, collection: str, body: dict[str, Any]) -> dict[str, Any]:
         rid = str(body.get("id") or uuid.uuid4())
         obj = copy.deepcopy(body)
@@ -154,6 +175,7 @@ class Stub:
         }[self.gaps.href]
         if self.v5:
             obj.setdefault("@type", collection[:1].upper() + collection[1:])
+        self._server_required(collection, obj)
         if "lastUpdate" in obj:
             obj["lastUpdate"] = (
                 "2026-01-01T00:00:00" if self.gaps.bad_dates else "2026-01-01T00:00:00Z"
@@ -194,7 +216,13 @@ class Stub:
     def error(self, status: int, reason: str) -> tuple[int, Any]:
         if self.gaps.plain_errors:
             return status, reason
-        body: dict[str, Any] = {"code": str(status), "reason": reason}
+        # the spec's own type for code: TMF677 v4 makes it an integer (spec-quirks #18)
+        error = {"$ref": f"{self.spec.schemas_pointer}/Error"}
+        code_type = self.spec.properties(error).get("code", {}).get("type")
+        body: dict[str, Any] = {
+            "code": status if code_type == "integer" else str(status),
+            "reason": reason,
+        }
         if self.v5:
             body["@type"] = "Error"
         return status, body
@@ -252,6 +280,9 @@ class _Handler(BaseHTTPRequestHandler):
             return
         stub = self.stub
         collection, rid, query = self._route()
+        if collection in stub.gaps.absent:
+            self._send(*stub.error(404, "Not Found"))
+            return
         fields = query.get("fields", [None])[0]
         if rid is not None:
             obj = stub.store[collection].get(rid)
@@ -324,6 +355,9 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if stub.gaps.crash_empty and any(v == [] for v in body.values()):
             self._send(*stub.error(500, "IndexOutOfBoundsException"))
+            return
+        if collection in stub.gaps.absent or stub.gaps.post_not_found:
+            self._send(*stub.error(404, "Not Found"))
             return
         if problems := stub.invalid("POST", collection, body):
             self._send(*stub.error(400, "; ".join(problems)))

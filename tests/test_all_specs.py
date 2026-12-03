@@ -21,11 +21,12 @@ CHECKS = [name for name in runner.CHECKS if name not in ("missing", "profile")]
 # existing resources of other APIs that bodies may reference
 CLASSES = (
     "Account Agreement BillFormat BillingAccount BillingCycleSpecification "
-    "BillPresentationMedia Catalog Category Contact Customer CustomerBill FinancialAccount "
+    "BillPresentationMedia Bucket Catalog Category Channel Contact Customer CustomerBill "
+    "FinancialAccount PartyPrivacyProfileSpecification "
     "GeographicAddress GeographicSite Individual Organization Party PartyAccount PartyRole "
     "PaymentMethod Place Product ProductCatalog ProductOffering ProductOfferingPrice "
     "ProductOrder ProductSpecification Quote Resource ResourceSpecification Service "
-    "ServiceOrder ServiceSpecification SettlementAccount"
+    "ServiceOrder ServiceSpecification SettlementAccount UsageSpecification"
 ).split()
 FIXTURES = {
     c: {"id": f"fixture-{c}", "href": f"https://fixtures.example/{c}/1", "name": c} for c in CLASSES

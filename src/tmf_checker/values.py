@@ -35,7 +35,7 @@ from typing import Any
 
 from tmf_checker.spec import Spec
 
-SUFFIXES = ("_FVO", "_MVO", "_Create", "_Update")
+SUFFIXES = ("_FVO", "_MVO", "_Create", "_Update", "_RES")  # _RES: newer v5 files
 PLACEHOLDER = "tmf-checker"  # a free string with no example, preferred value or enum
 MAX_DEPTH = 4
 REF_FIELDS = {"id", "href", "name", "@type", "@referredType"}
@@ -55,6 +55,19 @@ SERVER_MANAGED = {
 
 class Unbuildable(Exception):  # noqa: N818 - a reason, not an error
     """No value can be built; `str(exc)` is `<reason> <attribute>`."""
+
+
+def _fits(value: Any, kind: str | None) -> bool:
+    """A scalar example of the schema's type: some examples are not (TMF670 v4 gives the
+    boolean `isPreferred` the example `"True"`)."""
+    if kind == "boolean":
+        return isinstance(value, bool)
+    if kind in ("integer", "number"):
+        ok = (int,) if kind == "integer" else (int, float)
+        return isinstance(value, ok) and not isinstance(value, bool)
+    if kind == "string":
+        return isinstance(value, str)
+    return True
 
 
 def class_name(schema_name: str) -> str:
@@ -117,7 +130,7 @@ class Values:
     @contextmanager
     def scope(self, resource_class: str | None) -> Iterator[None]:
         """Build values for this resource class (for class-scoped preferred values)."""
-        self._scopes.append(resource_class or "")
+        self._scopes.append(class_name(resource_class) if resource_class else "")
         try:
             yield
         finally:
@@ -200,7 +213,7 @@ class Values:
             # an id inside a value (an order item's): unique, siblings must not collide
             self._names += 1
             return f"{example if isinstance(example, str) else 'tmf-checker'}-{self._names}"
-        if example is not None and plain and not is_id_string(name):
+        if example is not None and plain and not is_id_string(name) and _fits(example, kind):
             return example
         if resolved.get("enum"):
             first = resolved["enum"][0]
@@ -239,6 +252,22 @@ class Values:
             return f"tmf-checker-{self.run_id}-{self._names}"
         return PLACEHOLDER
 
+    def _type_value(self, schema: dict[str, Any], ref: str) -> Any:
+        """A required `@type`: the class name, unless the spec makes `@type` a vocabulary
+        of its own (TMF670 v4 PaymentMethod: cash, bankCard, ...). The create schema may
+        leave it a free string that the resource schema enumerates: the enum wins, so
+        what is created is also valid when read (spec-quirks #20)."""
+        enum = self.spec.resolve(schema).get("enum")
+        if not enum:
+            base = re.sub(r"_(Create|FVO|MVO|Update)$", "", ref)
+            pointer = {"$ref": f"{self.spec.schemas_pointer}/{base}"}
+            if base != ref and base in self.spec.schemas:
+                enum = self.spec.resolve(self.spec.properties(pointer).get("@type", {})).get("enum")
+        if not enum:
+            return class_name(ref)
+        found, preferred = self._preferred("@type")  # a server may support only some kinds
+        return preferred if found and preferred in enum else enum[0]
+
     def _object(
         self, schema: dict[str, Any], ref: str | None, depth: int, *, optional: bool, name: str
     ) -> dict[str, Any]:
@@ -258,7 +287,7 @@ class Values:
         for prop, sub in props.items():
             if prop in required:
                 if prop == "@type" and ref:
-                    out[prop] = class_name(ref)
+                    out[prop] = self._type_value(sub, ref)
                 else:
                     out[prop] = self._value(sub, prop, depth + 1)
             elif optional and depth > 0 and self._is_plain_scalar(prop, sub):

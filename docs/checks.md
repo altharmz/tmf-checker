@@ -13,8 +13,11 @@ reports' evidence. `src/tmf_checker/findings.py` (`KINDS`) is the list of kinds.
 
 Read-only checks run by default. Write checks run only with `--allow-writes`; they name
 what they create `tmf-checker-<run id>-<n>` and delete it at the end. Orders start real
-processes (provisioning, billing) and are created only with `--allow-orders` too; jobs,
-cancellations and on-demand bills are never created.
+processes (provisioning, billing) and are created only with `--allow-orders` too, and so
+are resources the spec offers no DELETE for (TMF676 payments and refunds: `skipped ...
+undeletable` without it). What those leave is listed as `skipped cleanup
+no-delete-operation`, with the ids. Jobs, cancellations and on-demand bills are never
+created.
 
 | Check | Sends | Gap kinds | Rule | Writes |
 |---|---|---|---|---|
@@ -25,7 +28,7 @@ cancellations and on-demand bills are never created.
 | `missing` | GET by id of up to 20 listed items and of everything the run created | `missing` (`a`, or `a.b` one level into a value object) | An attribute the schema defines never comes back. **Opt-in** (`--checks missing`): see below | no |
 | `profile` | reads the listed items, up to 20 by id, and what the run created | `profile-missing` | Every returned resource has each attribute the `--profile` makes mandatory (`a.b`: in each present `a`). Runs when `--profile` is given: see below | no |
 | `location` | the base create | `create-status`, `location` | 201 with a `Location` equal to the new resource's `href` (TMF630; no spec declares it: spec-quirks #10). `202` skips with `async` | yes |
-| `requires` | the base create; when refused, discovery (below) | `requires`, `create-status` | The server must not require what the spec leaves optional | yes |
+| `requires` | the base create; when refused, discovery (below) | `requires`, `create-status`, `unimplemented` (405/501, or 404 that a GET of the collection repeats) | The server must not require what the spec leaves optional | yes |
 | `roundtrip` | base + one optional attribute, GET it back; one level into object attributes | `refused`, `server-error`, `dropped`, `rewritten`, `unprobed` | An attribute the create schema defines is stored and returned as sent | yes |
 | `polymorphism` | base + `@baseType`, GET it back | `refused`, `dropped`, `rewritten` | TMF630 polymorphism. `@schemaLocation` is not sent: a server that validates against it would fetch a schema we cannot give | yes |
 | `patch-formats` | a PATCH of `description` (else `name`) to a new value, with each declared content type, read back | `content-type`, `content-type <type> ignored`, `unimplemented` | The spec lists the PATCH content types (spec-quirks #4); not a no-op, which a server may rightly refuse | yes |

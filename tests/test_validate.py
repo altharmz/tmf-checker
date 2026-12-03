@@ -136,7 +136,8 @@ def test_unknown_schema_is_a_key_error():
 @pytest.mark.parametrize(("api", "major"), sorted(BUNDLED))
 def test_error_schema_requires_code_and_reason(api, major):
     spec = Spec.bundled(api, major)
-    body = {"code": "404", "reason": "Not Found"}
+    integer = api == "TMF677" and major == 4  # spec-quirks #18
+    body = {"code": 404 if integer else "404", "reason": "Not Found"}
     if not spec.is_swagger:
         body["@type"] = "Error"
     assert errors(spec, "Error", body) == []

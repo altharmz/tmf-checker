@@ -42,7 +42,8 @@ report can be committed as a baseline and locked in CI.
 | Language and tooling | Python >= 3.12, uv (`uv.lock`), hatchling, ruff, pytest, argparse | Light. Reuses proven code. Few dependencies |
 | Runtime dependencies | jsonschema, referencing, pyyaml. No HTTP library: the client is `urllib` (2026-11-22, replaces "httpx in M1"). openapi-schema-validator dropped (2026-11-23, M3): `nullable`, the readOnly/writeOnly `required` rule and the `date-time` check are a few lines in `validate.py` | Nothing else without a reason; the client needs no pooling or async. The drop removed nine packages, among them the compiled pydantic-core |
 | Spec versions | v4 (Swagger 2.0) **and** v5 (OAS 3.0) from day one | FIWARE's implementation, the best public target, serves **v4**. The private v5 target serves v5 |
-| Bundled APIs | TMF620, 622, 637, 666, 678, v4 and v5, unmodified, pinned, with upstream blob SHAs | The core commerce APIs. Any other spec works with `--spec` |
+| Bundled APIs | TMF620, 622, 637, 666, 678, v4 and v5, unmodified, pinned, with upstream blob SHAs; 22 APIs from 2026-12-03 (below) | The core commerce APIs, then what the targets serve. Any other spec works with `--spec` |
+| Undeletable resources | A resource the spec gives no DELETE (TMF676 payments, refunds) is created only with `--allow-orders`; what stays is a skip line with the ids (2026-12-03) | The run cannot clean it up, and a payment moves money like an order starts processes. Not the server's gap |
 | Base URL | Always the full API root given by the user | Most v5 specs declare no API path (docs/spec-quirks.md #3) |
 | Safety | Read-only by default; writes need `--allow-writes`; created resources are named `tmf-checker-<run id>` and deleted where the API allows | It writes to someone else's API |
 | Output | One line per gap: `<API> <METHOD> <path> <kind> <detail>`, sorted, stable; plus JSON (with evidence) and later HTML reports | The proven baseline idea: a fix deletes a line, anything new fails CI |
@@ -193,6 +194,13 @@ hub events, more APIs and the robustness check after.
       the spec (the 2.2.1 500 from M1 is still there); `error-body wrong-type` on
       TMF629/633/638/641 (the Micronaut body of #189). FIWARE is lenient otherwise (a
       missing `name` accepted, `12345` stored as `"12345"`): not reported.
+
+- [x] Eleven more APIs (branch `m4-more-apis`, 2026-12-03): TMF621, TMF635, TMF644, TMF667, TMF677,
+      TMF679, TMF683 (v4 and v5), TMF654, TMF670, TMF676, TMF681 (v4 only: no v5
+      upstream), so every API the private v5 target serves is bundled. 40 spec files,
+      99 resources in the all-spec sweep. The sweep found spec quirks #18-21
+      (an integer `Error.code`, an example of the wrong type, `@type` as a vocabulary,
+      resources without DELETE), each handled and tested.
 
 ### Release scope (decided 2026-12-03)
 
