@@ -24,6 +24,11 @@ class TransportError(Exception):
     """The API could not be reached at all."""
 
 
+class Unavailable(TransportError):
+    """The API answered 503: it is down (a backend, a gateway), so nothing it answers now
+    says anything about conformance. The run stops rather than report gaps."""
+
+
 def redact(headers: dict[str, str]) -> dict[str, str]:
     def hidden(name: str) -> bool:
         low = name.lower()
@@ -127,6 +132,8 @@ class Client:
             request_body=data,
         )
         self.log.append(response)
+        if status == 503:
+            raise Unavailable(f"{method} {url} answered 503 Service Unavailable")
         return response
 
     def get(self, path: str, **params: Any) -> Response:

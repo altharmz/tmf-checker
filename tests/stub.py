@@ -19,7 +19,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
-from tmf_checker.spec import Spec
+from tmf_checker.spec import Spec, schema_name
+from tmf_checker.validate import issues
 
 ALWAYS = {"id", "href"}
 
@@ -76,7 +77,12 @@ class Gaps:
     skip_events: set[str] = field(default_factory=set)  # event names never sent
     bad_events: bool = False  # notifications with eventTime "yesterday"
     other_id_events: bool = False  # notifications name another resource's id
+    id_only_events: bool = False  # event payloads carry only the resource id
+    unavailable: bool = False  # every request answers 503 (a backend is down)
     unfiltered_silent: bool = False  # a subscription without `eventType=X` gets nothing
+    # strict: 400 for a POST or merge-PATCH body that does not validate against the spec's
+    # request schema (conformant, and proves what the run sends is valid)
+    strict: bool = False
 
 
 class Stub:
@@ -100,6 +106,8 @@ class Stub:
         if self.gaps.notify == "none" or type_name in self.gaps.skip_events:
             return
         resource = {**obj, "id": "someone-else"} if self.gaps.other_id_events else obj
+        if self.gaps.id_only_events:
+            resource = {"id": resource["id"]}
         event: dict[str, Any] = {
             "eventId": str(uuid.uuid4()),
             "eventTime": "yesterday" if self.gaps.bad_events else "2026-01-01T00:00:00Z",
@@ -120,7 +128,10 @@ class Stub:
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
-            urllib.request.urlopen(req, timeout=5).close()  # noqa: S310
+            try:
+                urllib.request.urlopen(req, timeout=5).close()  # noqa: S310
+            except OSError:
+                pass  # fire and forget, as servers deliver
 
     # -- data -----------------------------------------------------------------------------
 
@@ -158,6 +169,22 @@ class Stub:
             if self.gaps.drop_selected_field:
                 out = {k: v for k, v in out.items() if k not in fields.split(",")}
         return out
+
+    def invalid(self, method: str, collection: str, body: Any) -> list[str]:
+        """What a strict server refuses in a request body: its schema issues."""
+        if not self.gaps.strict:
+            return []
+        path = f"/{collection}" if method == "POST" else f"/{collection}/{{id}}"
+        op = next((o for o in self.spec.operations() if (o.method, o.path) == (method, path)), None)
+        name = schema_name(self.spec.request_schema(op)) if op else None
+        if not name:
+            return []
+        # a create schema may require id and href (spec-quirks #17): the server sets them
+        return [
+            f"{i.path} {i.keyword}"
+            for i in issues(self.spec, name, body)
+            if (i.path, i.keyword) not in (("id", "required"), ("href", "required"))
+        ]
 
     def error(self, status: int, reason: str) -> tuple[int, Any]:
         if self.gaps.plain_errors:
@@ -200,6 +227,9 @@ class _Handler(BaseHTTPRequestHandler):
     def _guard(self) -> bool:
         stub = self.stub
         stub.requests.append((self.command, self.path))
+        if stub.gaps.unavailable:
+            self._send(*stub.error(503, "The storage backend is currently not available."))
+            return False
         if stub.gaps.cookie and self.headers.get("Cookie") != stub.gaps.cookie:
             self._send(*stub.error(401, "Unauthorized"))
             return False
@@ -276,6 +306,9 @@ class _Handler(BaseHTTPRequestHandler):
         if stub.gaps.no_create:
             self._send(*stub.error(405, "Method Not Allowed"))
             return
+        if problems := stub.invalid("POST", collection, body):
+            self._send(*stub.error(400, "; ".join(problems)))
+            return
         if set(body) & stub.gaps.conflict:
             self._send(*stub.error(409, "Conflict"))
             return
@@ -294,8 +327,8 @@ class _Handler(BaseHTTPRequestHandler):
         headers = {}
         if not stub.gaps.no_location:
             headers["Location"] = obj["href"] + ("/other" if stub.gaps.wrong_location else "")
+        stub.notify(collection, "Create", stub.view(obj))  # before answering: no race
         self._send(stub.gaps.create_status, stub.view(obj), headers)
-        stub.notify(collection, "Create", stub.view(obj))
 
     def do_PATCH(self) -> None:  # noqa: N802
         if not self._guard():
@@ -315,6 +348,9 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(*stub.error(404, "Not Found"))
             return
         body = json.loads(raw)
+        if not isinstance(body, list) and (problems := stub.invalid("PATCH", collection, body)):
+            self._send(*stub.error(400, "; ".join(problems)))
+            return
         if isinstance(body, list):  # JSON Patch: replace only
             if stub.gaps.ignore_json_patch:
                 self._send(200, stub.view(obj))
@@ -356,8 +392,8 @@ class _Handler(BaseHTTPRequestHandler):
         if obj is None:
             self._send(*stub.error(404, "Not Found"))
             return
-        self._send(204)
         stub.notify(collection, "Delete", stub.view(obj))
+        self._send(204)
 
 
 @contextmanager

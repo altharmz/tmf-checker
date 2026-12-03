@@ -249,7 +249,11 @@ class Values:
             # e.g. an ExternalIdentifier with its id
             full = ref.removesuffix("_MVO") + "_FVO"
             if full in self.spec.schemas:
-                required |= self.spec.required({"$ref": f"{self.spec.schemas_pointer}/{full}"})
+                full_schema = {"$ref": f"{self.spec.schemas_pointer}/{full}"}
+                required |= self.spec.required(full_schema)
+                # its properties too: some v5 specs' Extensible_MVO has none, so the
+                # required @type is only on the _FVO side (TMF629 Characteristic_MVO)
+                props = {**self.spec.properties(full_schema), **props}
         out: dict[str, Any] = {}
         missed: str | None = None  # an optional reference that could not be built
         for prop, sub in props.items():
@@ -305,7 +309,10 @@ class Values:
         for prop in sorted(self.spec.required(pointer) - REF_FIELDS):
             out[prop] = self._value(props[prop], prop, depth + 1)
         out.update({k: v for k, v in found.items() if k in props and k != "@type"})
-        if "@type" in props and not self.spec.is_swagger:
+        # v5 references carry @type; a v4 one only when its schema requires it (TMF641)
+        if "@type" in props and (
+            not self.spec.is_swagger or "@type" in self.spec.required(pointer)
+        ):
             out["@type"] = class_name(schema_name).removesuffix("OrValue")
         if "@referredType" in props and "@referredType" not in found:
             out["@referredType"] = target_class

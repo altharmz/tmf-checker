@@ -22,6 +22,20 @@ All notable changes are listed here. The format follows
   `--hub-query` (one subscription per event, e.g. `eventType={event}`). Nothing arriving at
   all is a skip (`no-notifications`), since an unreachable callback looks the same.
 
+### Changed
+
+- Seven more bundled APIs: TMF629 Customer, TMF632 Party, TMF633 Service Catalog (v4),
+  TMF638 Service Inventory, TMF639 Resource Inventory, TMF641 Service Ordering (v4) and
+  TMF669 Party Role.
+- A 503 answer stops the run with exit 2 ("the API is unavailable") instead of being
+  reported as gaps.
+
+### Fixed
+
+- A nested PATCH value of a v5 spec whose `Extensible_MVO` declares nothing (TMF629) is
+  sent with the `@type` its full value requires.
+- A v4 reference whose schema requires `@type` (TMF641 `RelatedParty`) is sent with it.
+
 ## [0.1.0] - 2026-11-23
 
 ### Added

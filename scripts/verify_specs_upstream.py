@@ -8,6 +8,7 @@ files to the README. Standard library only.
 """
 
 import json
+import os
 import re
 import sys
 import urllib.request
@@ -26,7 +27,10 @@ BLOB_ROW = re.compile(r"^\| `([^`]+)` \| `([0-9a-f]{40})` \|$", re.MULTILINE)
 
 def upstream_blob_sha(repo: str, commit: str, path: str) -> str | None:
     url = f"https://api.github.com/repos/tmforum-apis/{repo}/git/trees/{commit}"
-    req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json"})
+    headers = {"Accept": "application/vnd.github+json"}
+    if token := os.environ.get("GITHUB_TOKEN"):  # optional: 60 anonymous calls an hour
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310 - fixed https URL
         tree = json.load(resp)
     for entry in tree["tree"]:
