@@ -58,10 +58,10 @@ class Creation:
 
     @property
     def id(self) -> str | None:
-        return _created_id(self.response, self.body)
+        return created_id(self.response, self.body)
 
 
-def _created_id(response: Response | None, body: dict[str, Any]) -> str | None:
+def created_id(response: Response | None, body: dict[str, Any]) -> str | None:
     if response is None or not response.ok or response.status == 202:
         return None
     if body.get("id") is not None:
@@ -125,7 +125,7 @@ def post(ctx: Context, resource: Resource, body: Any) -> tuple[Response, dict[st
     response = ctx.client.request("POST", resource.collection, json_body=body)
     check_auth(response)
     answer = response.json() if isinstance(response.json(), dict) else {}
-    created = _created_id(response, answer)
+    created = created_id(response, answer)
     if created is not None:
         ctx.created.append((resource, created))
         ctx.record_sent(resource.collection, created, body)
@@ -470,7 +470,7 @@ def probe(
         return [ctx.finding("POST", path, "refused", label, response)], False
     if response.status >= 500:
         return [ctx.finding("POST", path, "server-error", label, response)], False
-    created = _created_id(response, answer)
+    created = created_id(response, answer)
     if created is None:
         return [ctx.finding("POST", path, "unprobed", f"{label} no-id", response)], True
     read = ctx.client.get(item_path(resource, created))

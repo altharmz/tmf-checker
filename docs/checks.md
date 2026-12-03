@@ -30,7 +30,7 @@ cancellations and on-demand bills are never created.
 | `polymorphism` | base + `@baseType`, GET it back | `refused`, `dropped`, `rewritten` | TMF630 polymorphism. `@schemaLocation` is not sent: a server that validates against it would fetch a schema we cannot give | yes |
 | `patch-formats` | a PATCH of `description` (else `name`) to a new value, with each declared content type, read back | `content-type`, `content-type <type> ignored`, `unimplemented` | The spec lists the PATCH content types (spec-quirks #4); not a no-op, which a server may rightly refuse | yes |
 | `patch` | merge-PATCH of each optional attribute of the PATCH schema, read back | `read-only`, `server-error`, `dropped`, `rewritten` | An attribute the PATCH schema defines can be changed | yes |
-| `hub` | POST/DELETE `/hub`; trigger an event; listener receives it | `hub`, `event-body` | Event payloads validate against the listener schemas | M4 |
+| `hub` | POST `/hub` with `callback` = the local listener; the base creates and the cleanup deletes; DELETE `/hub/{id}` | `unimplemented`, `create-status`, `invalid`, `event-missing`, `event-body`, `cleanup-failed` | A create or delete the spec has a `/listener/...CreateEvent` / `...DeleteEvent` for is notified, and the notification validates against that listener's schema. Runs with `--listen`: see below | yes |
 
 ## The base create and `requires`
 
@@ -67,6 +67,8 @@ A check that cannot judge says why, as a `skipped <check> <reason>` or an
 | `sibling-reference` | a nested `...Relationship` that names another part of the same body |
 | `no-distinct-values` | `filters`: no attribute with two different usable values in the listed items, so an ignored filter could not be seen |
 | `optional-operation` | the `--profile` lists the mandatory operations and leaves this one out, and it answered 404, 405 or 501 |
+| `no-notifications` | `hub`: the subscription was accepted and nothing at all arrived. The callback may be unreachable from the server, which looks the same as a server that sends nothing |
+| `no-subscription` | `hub`: `POST /hub` was refused; the line before says how |
 | `fewer-than-2-items`, `no-items` | not enough data to judge paging, projections or `missing` |
 | `task-resource`, `orders-not-allowed` | see the top of this page |
 | `async` | the server answered 202 |
@@ -114,6 +116,35 @@ Every key is optional; a collection the profile leaves out is checked against th
 alone. Names are checked against the spec when the profile loads, so a typo is an error
 (exit 2), not a silent no-op. The format is tmf-checker's own: TM Forum's profiles are
 documents, not machine-readable files.
+
+## Hub notifications
+
+`--listen HOST:PORT` starts a local listener for the run and, with `--allow-writes`, adds
+the `hub` check. The server must reach the listener: `--callback-url` is the URL it is
+told (the default is built from `--listen`, which needs a concrete host). For a server in
+a container on the same machine:
+
+```
+tmf-checker run --api TMF620 --major 4 --base-url http://127.0.0.1:8632 --allow-writes \
+  --listen 0.0.0.0:8099 --callback-url http://host.docker.internal:8099
+```
+
+The check subscribes before anything is created, expects a `...CreateEvent` for each base
+create and a `...DeleteEvent` for each base resource the cleanup deleted (only those the
+spec has a listener operation for), waits up to `--event-wait` seconds (default 10) after
+the cleanup, and deletes its subscriptions. A notification counts when its `eventType`,
+`@type` or the last segment of the path it was sent to names the event, and an object with
+the resource's `id` is in its body. The path is not judged: some servers POST to the
+callback itself, others append `/listener/<eventName>`.
+
+Nothing arriving at all is `skipped hub no-notifications`, never a gap. Once anything
+arrives, the callback is proven reachable and a missing notification is `event-missing`.
+
+`query` is optional and the OAS does not define its syntax, so by default the check makes
+one subscription without it. A server that notifies only subscriptions naming an event
+type gets `--hub-query 'eventType={event}'`: one subscription per expected event, `{event}`
+replaced by its name. Not checked yet: attribute-value-change and state-change events,
+query filtering itself, and silence after unsubscribing.
 
 ## Values and fixtures
 

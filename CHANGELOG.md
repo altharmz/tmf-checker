@@ -15,6 +15,12 @@ All notable changes are listed here. The format follows
   `operations` (others may be unimplemented: `skipped profile optional-operation`),
   mandatory `attributes` (new check `profile`, kind `profile-missing`), and `create`
   attributes a server may require (no `requires` line). See docs/checks.md.
+- Check `hub` (with `--allow-writes` and `--listen HOST:PORT`): subscribes to `/hub` with a
+  local listener as the callback, expects a create and a delete notification for each base
+  resource the spec has listener events for, validates them, and unsubscribes. New kinds
+  `event-missing` and `event-body`. Options `--callback-url`, `--event-wait` and
+  `--hub-query` (one subscription per event, e.g. `eventType={event}`). Nothing arriving at
+  all is a skip (`no-notifications`), since an unreachable callback looks the same.
 
 ## [0.1.0] - 2026-11-23
 

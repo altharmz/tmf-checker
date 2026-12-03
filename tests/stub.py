@@ -10,6 +10,7 @@ from __future__ import annotations
 import copy
 import json
 import threading
+import urllib.request
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -66,6 +67,16 @@ class Gaps:
     no_delete: bool = False  # DELETE answers 405
     refuse_referenced_delete: bool = False  # DELETE answers 409 while another resource refers
     cookie: str | None = None  # when set, requests without this Cookie answer 401
+    # hub: notifications go to <callback>/listener/<eventName> (conformant), or "as-is" to
+    # the callback itself (conformant); "none" sends nothing
+    notify: str | None = None
+    no_hub: bool = False  # POST /hub answers 404
+    hub_status: int = 201
+    hub_without_id: bool = False  # the subscription answer has no id
+    skip_events: set[str] = field(default_factory=set)  # event names never sent
+    bad_events: bool = False  # notifications with eventTime "yesterday"
+    other_id_events: bool = False  # notifications name another resource's id
+    unfiltered_silent: bool = False  # a subscription without `eventType=X` gets nothing
 
 
 class Stub:
@@ -78,6 +89,38 @@ class Stub:
         }
         self.base_url = ""  # set when serving
         self.requests: list[tuple[str, str]] = []
+        self.hubs: dict[str, tuple[str, str]] = {}  # subscription id -> (callback, query)
+
+    def notify(self, collection: str, action: str, obj: dict[str, Any]) -> None:
+        """POST an event to every subscriber, if the spec has a listener for it."""
+        name = f"{collection}{action}Event"
+        if not any(o.path == f"/listener/{name}" for o in self.spec.operations(listeners=True)):
+            return
+        type_name = name[:1].upper() + name[1:]
+        if self.gaps.notify == "none" or type_name in self.gaps.skip_events:
+            return
+        resource = {**obj, "id": "someone-else"} if self.gaps.other_id_events else obj
+        event: dict[str, Any] = {
+            "eventId": str(uuid.uuid4()),
+            "eventTime": "yesterday" if self.gaps.bad_events else "2026-01-01T00:00:00Z",
+            "eventType": type_name,
+            "event": {collection: resource},
+        }
+        if self.v5:
+            event["@type"] = type_name
+        for callback, query in list(self.hubs.values()):
+            if query.startswith("eventType=") and query != f"eventType={type_name}":
+                continue
+            if not query and self.gaps.unfiltered_silent:
+                continue
+            url = callback if self.gaps.notify == "as-is" else f"{callback}/listener/{name}"
+            req = urllib.request.Request(  # noqa: S310 - the test's own listener
+                url,
+                data=json.dumps(event).encode(),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            urllib.request.urlopen(req, timeout=5).close()  # noqa: S310
 
     # -- data -----------------------------------------------------------------------------
 
@@ -148,6 +191,8 @@ class _Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         parts = url.path.removeprefix("/api").strip("/").split("/")
         query = parse_qs(url.query)
+        if parts and parts[0] == "hub" and not self.stub.gaps.no_hub:
+            return "hub", (parts[1] if len(parts) > 1 else None), query
         if not parts or parts[0] not in self.stub.store:
             return None, None, query
         return parts[0], (parts[1] if len(parts) > 1 else None), query
@@ -218,6 +263,16 @@ class _Handler(BaseHTTPRequestHandler):
         except ValueError:
             self._send(*stub.error(stub.gaps.malformed_status, "Malformed JSON"))
             return
+        if collection == "hub":
+            hid = str(uuid.uuid4())
+            stub.hubs[hid] = (body["callback"], body.get("query", ""))
+            answer = {"callback": body["callback"]}
+            if not stub.gaps.hub_without_id:
+                answer["id"] = hid
+            if stub.v5:
+                answer["@type"] = "Hub"
+            self._send(stub.gaps.hub_status, answer)
+            return
         if stub.gaps.no_create:
             self._send(*stub.error(405, "Method Not Allowed"))
             return
@@ -240,6 +295,7 @@ class _Handler(BaseHTTPRequestHandler):
         if not stub.gaps.no_location:
             headers["Location"] = obj["href"] + ("/other" if stub.gaps.wrong_location else "")
         self._send(stub.gaps.create_status, stub.view(obj), headers)
+        stub.notify(collection, "Create", stub.view(obj))
 
     def do_PATCH(self) -> None:  # noqa: N802
         if not self._guard():
@@ -282,6 +338,9 @@ class _Handler(BaseHTTPRequestHandler):
             return
         stub = self.stub
         collection, rid, _ = self._route()
+        if collection == "hub":
+            self._send(204 if stub.hubs.pop(rid, None) else 404)
+            return
         if stub.gaps.no_delete:
             self._send(*stub.error(405, "Method Not Allowed"))
             return
@@ -293,10 +352,12 @@ class _Handler(BaseHTTPRequestHandler):
         ):
             self._send(*stub.error(409, "Conflict: still referenced"))
             return
-        if stub.store[collection].pop(rid, None) is None:
+        obj = stub.store[collection].pop(rid, None)
+        if obj is None:
             self._send(*stub.error(404, "Not Found"))
             return
         self._send(204)
+        stub.notify(collection, "Delete", stub.view(obj))
 
 
 @contextmanager

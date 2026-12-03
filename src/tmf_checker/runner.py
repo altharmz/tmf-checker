@@ -12,6 +12,7 @@ from tmf_checker.checks import (
     errors,
     fields,
     filters,
+    hub,
     lists,
     missing,
     patch,
@@ -36,6 +37,7 @@ CHECKS: dict[str, tuple[CheckFn, bool]] = {
     "polymorphism": (create.run_polymorphism, True),
     "patch-formats": (patch.run_formats, True),
     "patch": (patch.run_patch, True),
+    "hub": (hub.run, True),
 }
 DEFAULT_READ = ("errors", "lists", "fields", "filters")  # `missing` is opt-in: see its docstring
 DEFAULT_WRITE = ("location", "requires", "roundtrip", "polymorphism", "patch-formats", "patch")
@@ -45,10 +47,13 @@ DEFAULT_WRITE = ("location", "requires", "roundtrip", "polymorphism", "patch-for
 READ_LAST = ("missing", "profile")
 
 
-def default_checks(allow_writes: bool, with_profile: bool = False) -> list[str]:
+def default_checks(
+    allow_writes: bool, with_profile: bool = False, with_listener: bool = False
+) -> list[str]:
     return [
         *DEFAULT_READ,
         *(DEFAULT_WRITE if allow_writes else ()),
+        *(("hub",) if allow_writes and with_listener else ()),
         *(("profile",) if with_profile else ()),
     ]
 
@@ -64,13 +69,16 @@ def run(ctx: Context, checks: Iterable[str], resources: Iterable[str] = ()) -> l
             raise ValueError(f"check {name!r} writes to the API: pass --allow-writes")
         if name == "profile" and ctx.profile is None:
             raise ValueError("check 'profile' needs --profile")
+        if name == "hub" and (ctx.listener is None or not ctx.callback):
+            raise ValueError("check 'hub' needs --listen (and --callback-url)")
     checks.sort(key=lambda name: name in READ_LAST)
     wanted = {r.strip("/") for r in resources}
     found: list[Finding] = []
+    selected = [r for r in ctx.spec.resources() if not wanted or r.collection.strip("/") in wanted]
     try:
-        for resource in ctx.spec.resources():
-            if wanted and resource.collection.strip("/") not in wanted:
-                continue
+        if "hub" in checks:  # subscribe before anything is created
+            found.extend(hub.subscribe(ctx, selected))
+        for resource in selected:
             for name in checks:
                 try:
                     found.extend(list(CHECKS[name][0](ctx, resource)))
@@ -87,6 +95,8 @@ def run(ctx: Context, checks: Iterable[str], resources: Iterable[str] = ()) -> l
                     )
     finally:
         found.extend(create.cleanup(ctx))
+        if "hub" in checks:  # after cleanup: the delete notifications
+            found.extend(hub.finish(ctx))
     return unique_sorted(_optional_operations(ctx, found))
 
 

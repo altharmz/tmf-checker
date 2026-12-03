@@ -13,6 +13,7 @@ from urllib.parse import quote
 
 from tmf_checker.client import Client, Response
 from tmf_checker.findings import Finding
+from tmf_checker.listener import Listener
 from tmf_checker.profile import Profile
 from tmf_checker.spec import Resource, Spec
 from tmf_checker.validate import issues
@@ -62,6 +63,11 @@ class Context:
     # (collection, attribute path) a write check already reported: missing skips them
     explained: set[tuple[str, str]] = field(default_factory=set)
     profile: Profile | None = None  # --profile
+    listener: Listener | None = None  # --listen: receives hub notifications
+    callback: str | None = None  # --callback-url: the listener as the server reaches it
+    event_wait: float = 10.0  # --event-wait
+    hub_query: str | None = None  # --hub-query: one subscription per event, {event} filled in
+    hub: Any = None  # hub.Subscription, while the hub check runs
 
     def record_sent(self, collection: str, resource_id: str, body: Any) -> None:
         if isinstance(body, dict):

@@ -163,3 +163,24 @@ def test_profile_file_is_validated(capsys, tmp_path):
     path.write_text("productOffering:\n  attributes: [nope]\n")
     code, _, err = _run(capsys, None, "--profile", str(path))
     assert code == 2 and "has no attribute 'nope'" in err
+
+
+def test_run_with_listen_adds_the_hub_check(capsys):
+    code, out, err = _run(
+        capsys,
+        Gaps(skip_events={"ProductOfferingDeleteEvent"}),
+        "--allow-writes",
+        "--listen",
+        "127.0.0.1:0",
+        "--event-wait",
+        "0.5",
+    )
+    assert code == 1
+    assert "TMF620 POST /listener/productOfferingDeleteEvent event-missing delete" in out
+    assert "productOfferingCreateEvent" not in out
+
+
+def test_listen_on_all_interfaces_needs_a_callback_url(capsys):
+    code, _, err = _run(capsys, None, "--allow-writes", "--listen", "0.0.0.0:0")
+    assert code == 2
+    assert "--callback-url" in err
