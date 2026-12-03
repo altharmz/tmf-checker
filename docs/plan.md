@@ -119,7 +119,7 @@ hub events, more APIs and the robustness check after.
       filter criteria"), so the kinds are `filter-*`, not `param-refused`. FIWARE TMF620 v4
       (fresh database, 3 resources per collection): no line, and its answers to
       `lifecycleStatus=Active` and `=In Design` were read and are right.
-- [ ] Conformance profile (branch `m4-profile`): `run --profile FILE`, YAML keyed by
+- [x] Conformance profile (PR #7): `run --profile FILE`, YAML keyed by
       collection with `operations`, `attributes`, `create` (docs/checks.md). **Decisions:**
       our own format (TM Forum's profiles are member-only documents, nothing to parse); a
       mandatory attribute must be in *every* returned resource (what a CTK checks), unlike
@@ -129,6 +129,32 @@ hub events, more APIs and the robustness check after.
       body rather than filtering `requires` lines afterwards, so no discovery runs for them;
       names are validated against the spec at load (exit 2). Not done: PATCH-able
       attributes, mandatory filters and query parameters, per-operation response attributes.
+- [x] `hub` (branch `m4-hub`, 2026-12-03): `--listen HOST:PORT` starts a stdlib listener
+      (`listener.py`) and, with `--allow-writes`, adds the check; `--callback-url` is what
+      the server is told. Subscribe before the writes, expect a `...CreateEvent` per base
+      create and a `...DeleteEvent` per base resource the cleanup deleted (only events the
+      spec has a `/listener/...` operation for), wait `--event-wait` after cleanup,
+      validate each matched notification against its listener schema, unsubscribe.
+      **Decisions:** lines sit on the listener operation (`POST
+      /listener/productOfferingCreateEvent event-missing create`); a notification matches
+      by `eventType`/`@type`/last path segment plus the resource `id` anywhere in it, and
+      the delivery path is not judged (servers differ: callback as-is or
+      `/listener/<event>` appended); **nothing arriving at all is `skipped hub
+      no-notifications`**, since an unreachable callback looks the same as a silent server;
+      `query` syntax is not in the OAS, so the default is one subscription without it and
+      `--hub-query 'eventType={event}'` makes one per event (opt-in, the user's claim about
+      the server). Not done: attribute-value-change and state-change events, query
+      filtering, silence after unsubscribing.
+      **FIWARE TMF620 v4** (2.2.1 and 3.0.1, released 2026-12-02, with Orion-LD; needs
+      `GENERAL_SERVER_HOST` set to an address Orion can reach, else delete events never
+      come back from the broker): an unfiltered subscription gets **nothing** on both,
+      although FIWARE's `SubscriptionQueryParser` defaults an empty query to every event
+      type (a likely FIWARE bug, not reportable by tmf-checker: it reads as a skip). With
+      `--hub-query 'eventType={event}'`: on 2.2.1 delete events are lost to a
+      `ClassCastException` in its broker callback (fixed in 3.0.1); on 3.0.1 all 10
+      create/delete events of the five collections arrive and validate, no line. 3.0.1
+      still has the three #189 kinds (`error-body malformed-json`, `location missing`,
+      `href not-a-url`).
 
 ### M1 task list (done 2026-11-22, branch `m1-spike`)
 

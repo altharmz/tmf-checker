@@ -83,7 +83,8 @@ TMF620 POST /productOffering unprobed agreement no-fixture
 `--base-url` is always the full API root. Checks: `errors`, `lists`, `fields`, `filters` (default);
 `location`, `requires`, `roundtrip`, `polymorphism`, `patch-formats`, `patch` (with
 `--allow-writes`; orders also need `--allow-orders`); `missing` (opt-in); `profile` (with
-`--profile FILE`, your own conformance profile: mandatory operations and attributes). What each sends and
+`--profile FILE`, your own conformance profile: mandatory operations and attributes); `hub` (with
+`--allow-writes` and `--listen HOST:PORT`: create and delete notifications to a local listener). What each sends and
 reports: [docs/checks.md](docs/checks.md). A check that cannot judge prints a `skipped` or
 `unprobed` line with its reason; it never guesses.
 
@@ -136,7 +137,8 @@ file can be passed with `--spec`.
 
 `run` sends only GETs unless `--allow-writes` is given. With it, tmf-checker creates
 resources named `tmf-checker-<run id>` in the API under test and deletes them at the end,
-reporting any it could not delete. Never point it at production. Credentials passed with
+reporting any it could not delete. With `--listen` it also subscribes to `/hub` and deletes
+the subscription at the end. Never point it at production. Credentials passed with
 `--header` are redacted from all evidence.
 
 ## Development

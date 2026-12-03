@@ -1,3 +1,5 @@
+from contextlib import ExitStack
+
 import pytest
 
 from tests.stub import Gaps, Stub, serve
@@ -5,6 +7,7 @@ from tmf_checker import profile as profiles
 from tmf_checker import runner
 from tmf_checker.checks import Context
 from tmf_checker.client import Client
+from tmf_checker.listener import Listener
 from tmf_checker.spec import Spec
 from tmf_checker.values import Values
 
@@ -34,10 +37,15 @@ def probe(
     fixtures: dict | None = None,
     before=None,
     profile: dict | None = None,
+    listen: bool = False,
+    event_wait: float = 2.0,
+    hub_query: str | None = None,
     **extra,
 ) -> tuple[list[str], Stub]:
     """Run checks on one resource of a stub seeded with `count` items; the finding lines."""
-    with serve(spec, gaps) as stub:
+    with ExitStack() as stack:
+        stub = stack.enter_context(serve(spec, gaps))
+        listener = stack.enter_context(Listener("127.0.0.1", 0)) if listen else None
         seed(stub, resource, count, description="seeded", **extra)
         if before:
             before(stub)
@@ -50,6 +58,10 @@ def probe(
             allow_orders=orders,
             fixtures=fixtures or {},
             profile=profiles.parse(profile, spec) if profile is not None else None,
+            listener=listener,
+            callback=f"http://127.0.0.1:{listener.port}" if listener else None,
+            event_wait=event_wait,
+            hub_query=hub_query,
         )
         findings = runner.run(ctx, checks, [resource])
         return [f.line for f in findings], stub

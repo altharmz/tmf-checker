@@ -7,6 +7,7 @@ import json
 import re
 import secrets
 import sys
+from contextlib import ExitStack
 from pathlib import Path
 
 import yaml
@@ -15,6 +16,7 @@ from tmf_checker import __version__, profile, report, runner
 from tmf_checker.checks import Context, Unauthorized
 from tmf_checker.client import Client, TransportError
 from tmf_checker.findings import compare, read_baseline, updated_baseline
+from tmf_checker.listener import Listener
 from tmf_checker.spec import BUNDLED, Spec
 from tmf_checker.validate import errors
 
@@ -95,14 +97,35 @@ def _api_label(args: argparse.Namespace) -> str:
     return match.group(0).upper() if match else "API"
 
 
+def _listen(value: str) -> tuple[str, int]:
+    host, sep, port = value.rpartition(":")
+    if not sep or not port.isdigit():
+        raise ValueError(f"--listen must be HOST:PORT, got {value!r}")
+    return host.strip("[]") or "127.0.0.1", int(port)
+
+
 def _cmd_run(args: argparse.Namespace) -> int:
+    with ExitStack() as stack:
+        listener = None
+        if args.listen:
+            listener = stack.enter_context(Listener(*_listen(args.listen)))
+        return _run(args, listener)
+
+
+def _run(args: argparse.Namespace, listener: Listener | None) -> int:
     spec = _spec(args)
     rules = profile.load(args.profile, spec) if args.profile else None
     checks = (
         args.checks.split(",")
         if args.checks
-        else runner.default_checks(args.allow_writes, rules is not None)
+        else runner.default_checks(args.allow_writes, rules is not None, listener is not None)
     )
+    callback = args.callback_url
+    if listener is not None and not callback:
+        host = _listen(args.listen)[0]
+        if host in ("0.0.0.0", "::"):  # noqa: S104 - a bind address, read only
+            raise ValueError("--listen on all interfaces needs --callback-url")
+        callback = f"http://{host if ':' not in host else f'[{host}]'}:{listener.port}"
     client = Client(args.base_url, _headers(args.header), timeout=args.timeout)
     run_id = secrets.token_hex(3)
     fixtures, preferred = _fixtures(args.fixtures)
@@ -118,6 +141,10 @@ def _cmd_run(args: argparse.Namespace) -> int:
         fixtures=fixtures,
         preferred=preferred,
         profile=rules,
+        listener=listener,
+        callback=callback,
+        event_wait=args.event_wait,
+        hub_query=args.hub_query,
     )
     try:
         findings = runner.run(ctx, checks, args.resource)
@@ -237,6 +264,29 @@ def build_parser() -> argparse.ArgumentParser:
         "--profile",
         help="YAML conformance profile: mandatory operations and attributes, and what a "
         "create must carry, per collection; adds the profile check (see docs/checks.md)",
+    )
+    run.add_argument(
+        "--listen",
+        metavar="HOST:PORT",
+        help="receive hub notifications on this address (port 0: any free one); adds the "
+        "hub check with --allow-writes",
+    )
+    run.add_argument(
+        "--callback-url",
+        help="the listener's URL as the server reaches it, e.g. "
+        "http://host.docker.internal:8099 (default: from --listen)",
+    )
+    run.add_argument(
+        "--event-wait",
+        type=float,
+        default=10.0,
+        help="seconds to wait for hub notifications after the writes (default 10)",
+    )
+    run.add_argument(
+        "--hub-query",
+        metavar="TEMPLATE",
+        help="subscribe once per event with this query, {event} replaced by the event name, "
+        "e.g. 'eventType={event}' (default: one subscription without a query)",
     )
     run.add_argument("--json", help="also write a JSON report with evidence to this file")
     run.add_argument("--html", help="also write an HTML report with evidence to this file")

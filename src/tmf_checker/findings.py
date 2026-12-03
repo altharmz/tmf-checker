@@ -44,6 +44,8 @@ KINDS: dict[str, str] = {
     "dropped": "an attribute accepted on create does not come back on read",
     "rewritten": "an attribute accepted on create comes back with another value",
     "unprobed": "an attribute could not be probed (detail: attribute and reason)",
+    "event-missing": "a create or delete the spec has a listener event for is not notified",
+    "event-body": "a hub notification does not conform to the listener's schema",
     "cleanup-failed": "a resource this run created could not be deleted",
     "skipped": "a check could not run here (detail: check and reason)",
 }
