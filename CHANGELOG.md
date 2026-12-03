@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-03
+
 ### Added
 
 - Check `filters` (default): an equality filter `?<attr>=<value>` on a list returns only

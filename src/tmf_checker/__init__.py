@@ -1,3 +1,3 @@
 """tmf-checker: check TM Forum Open API implementations against the published specs."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

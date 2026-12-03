@@ -209,9 +209,12 @@ hub events, more APIs and the robustness check after.
 
 ### Release scope (decided 2026-12-03)
 
-The next release (0.2.0) is the one to announce. In it: filters, `--profile`, `hub`, the
-twelve bundled APIs, the all-spec sweep. Before tagging: the robustness check (done, above), then the README status (no longer "pre-alpha" for read-only use), version
-bump and CHANGELOG section. After it: change events, more filter syntax.
+The next release (0.2.0) is the one to announce. In it: filters, `--profile`, `hub`,
+`robustness`, the 23 bundled APIs (40 spec files), the all-spec sweep. Release prep
+(2026-12-03, branch `release-0.2.0`): README status alpha (read-only checks for test
+environments, write checks for throwaway ones), classifier Alpha, version 0.2.0,
+CHANGELOG section, Safety section names what `--allow-orders` leaves behind. Tag `v0.2.0`
+after the merge (publishes to PyPI). After it: change events, more filter syntax.
 
 ### M1 task list (done 2026-11-22, branch `m1-spike`)
 

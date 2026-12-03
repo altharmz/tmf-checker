@@ -3,9 +3,11 @@
 Check a TM Forum Open API implementation against the published specifications, from the
 outside, over HTTP.
 
-> **Status: pre-alpha.** `run` probes a live API with read-only checks and, when allowed,
-> write checks; references to other APIs come from a fixtures file. See
-> [docs/plan.md](docs/plan.md).
+> **Status: alpha.** The read-only checks are ready for use against test environments; the
+> write checks create and delete data and are for throwaway environments. Report lines are
+> stable within a minor version, but new checks may add lines to a baseline. Every check is
+> proven both ways in the test suite and was run against real implementations, where each
+> new line was read from its evidence. See [docs/plan.md](docs/plan.md).
 
 ## Why
 
@@ -91,7 +93,7 @@ reports: [docs/checks.md](docs/checks.md). A check that cannot judge prints a `s
 ### In GitHub Actions
 
 ```yaml
-- uses: altharmz/tmf-checker@v0.1.0
+- uses: altharmz/tmf-checker@v0.2.0
   with:
     base-url: https://test-env.example.com/tmf-api/productCatalogManagement/v5
     api: TMF620
@@ -144,8 +146,12 @@ the test suite, against a stub that refuses any body the spec does not allow.
 
 `run` sends only GETs unless `--allow-writes` is given. With it, tmf-checker creates
 resources named `tmf-checker-<run id>` in the API under test and deletes them at the end,
-reporting any it could not delete. With `--listen` it also subscribes to `/hub` and deletes
-the subscription at the end. Never point it at production. Credentials passed with
+reporting any it could not delete. Write checks also send deliberately invalid and
+edge-case bodies (`robustness`). Orders are created only with `--allow-orders` too: they
+start real processes (provisioning, billing). The same flag allows resources the spec
+offers no DELETE for (TMF676 payments and refunds), which **stay** on the server; their ids
+are listed in the report. With `--listen` it also subscribes to `/hub` and deletes the
+subscription at the end. Never point it at production. Credentials passed with
 `--header` are redacted from all evidence.
 
 ## Development
