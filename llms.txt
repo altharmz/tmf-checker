@@ -1,0 +1,18 @@
+# tmf-checker
+
+> Command-line tool that checks a running TM Forum Open API implementation (TMF620 Product Catalog, TMF622 Ordering, TMF637 Inventory, TMF666 Account, TMF678 Bill and 18 more, v4 and v5) against the published specs over HTTP. It reports each gap as one stable line and can be used as a CI baseline. Read-only by default. Install with `pip install tmf-checker` or run with `uvx tmf-checker`. Independent; not a TM Forum certification.
+
+Usage: `tmf-checker run --api TMF620 --major 5 --base-url <full API root> [--header 'Authorization: Bearer ...'] [--json report.json]`. Exit 0: no gaps; 1: gaps; 2: error. Never point it at production. `--allow-writes` creates and deletes test resources; `--allow-orders` also creates orders and undeletable payments.
+
+## Docs
+
+- [Using tmf-checker from an AI agent](https://github.com/altharmz/tmf-checker/blob/main/docs/agents.md): safety rules, running it, exit codes, reading lines and JSON evidence, fixtures, CI baselines
+- [README](https://github.com/altharmz/tmf-checker/blob/main/README.md): what it checks and why, install, examples, GitHub Action
+- [Checks and finding kinds](https://github.com/altharmz/tmf-checker/blob/main/docs/checks.md): what each check sends, every kind of line, fixtures and values
+- [Spec quirks](https://github.com/altharmz/tmf-checker/blob/main/docs/spec-quirks.md): known problems in the upstream specs and how the tool handles them
+
+## Optional
+
+- [Bundled specs and provenance](https://github.com/altharmz/tmf-checker/blob/main/src/tmf_checker/specs/README.md)
+- [Changelog](https://github.com/altharmz/tmf-checker/blob/main/CHANGELOG.md)
+- [PyPI](https://pypi.org/project/tmf-checker/)
