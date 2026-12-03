@@ -81,7 +81,7 @@ TMF620 POST /productOffering unprobed agreement no-fixture
 ```
 
 `--base-url` is always the full API root. Checks: `errors`, `lists`, `fields`, `filters` (default);
-`location`, `requires`, `roundtrip`, `polymorphism`, `patch-formats`, `patch` (with
+`location`, `requires`, `roundtrip`, `polymorphism`, `patch-formats`, `patch`, `robustness` (with
 `--allow-writes`; orders also need `--allow-orders`); `missing` (opt-in); `profile` (with
 `--profile FILE`, your own conformance profile: mandatory operations and attributes); `hub` (with
 `--allow-writes` and `--listen HOST:PORT`: create and delete notifications to a local listener). What each sends and

@@ -180,12 +180,24 @@ hub events, more APIs and the robustness check after.
       Test-data lines on the way, gone with the right setup: `create-status` and `refused
       relatedParty` (per-module databases), every line after an Orion crash (503).
 
+- [x] `robustness` (branch `m4-robustness`, 2026-12-03), default with writes: on the base
+      body, `without` / `wrong-type` each required attribute, `empty` each optional array
+      without `minItems`, `no-id` each optional object whose schema leaves `id` optional.
+      Only a 5xx is a gap, plus `error-body` for a 4xx without `Error` on the invalid
+      probes. **Decisions:** leniency (an invalid body accepted) is not judged, nor a 4xx
+      for `[]` or an id-less object (business rules, reference checks). FIWARE 3.0.1,
+      eight APIs: TMF620 `server-error no-id` on seven reference-like attributes
+      (`bundledProductOffering`, `productOfferingPrice`, `productOfferingRelationship`,
+      `bundledPopRelationship`, `popRelationship`, `bundledProductSpecification`,
+      `productSpecificationRelationship`) and TMF639 `no-id place`, each body valid by
+      the spec (the 2.2.1 500 from M1 is still there); `error-body wrong-type` on
+      TMF629/633/638/641 (the Micronaut body of #189). FIWARE is lenient otherwise (a
+      missing `name` accepted, `12345` stored as `"12345"`): not reported.
+
 ### Release scope (decided 2026-12-03)
 
 The next release (0.2.0) is the one to announce. In it: filters, `--profile`, `hub`, the
-twelve bundled APIs, the all-spec sweep. Before tagging: the robustness check (a 5xx for
-a spec-valid body; FIWARE answered 500 to a v4 `bundledProductOffering` without `id`, and
-TMF633 above), then the README status (no longer "pre-alpha" for read-only use), version
+twelve bundled APIs, the all-spec sweep. Before tagging: the robustness check (done, above), then the README status (no longer "pre-alpha" for read-only use), version
 bump and CHANGELOG section. After it: change events, more filter syntax.
 
 ### M1 task list (done 2026-11-22, branch `m1-spike`)

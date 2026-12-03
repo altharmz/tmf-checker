@@ -22,6 +22,11 @@ All notable changes are listed here. The format follows
   `--hub-query` (one subscription per event, e.g. `eventType={event}`). Nothing arriving at
   all is a skip (`no-notifications`), since an unreachable callback looks the same.
 
+- Check `robustness` (default with `--allow-writes`): creates without a required attribute,
+  with one of another JSON type, with an empty optional array, and with an optional object
+  without its `id`. A 5xx is `server-error <probe> <attr>`; a 4xx without the `Error` body
+  is `error-body <probe> <attr>`. Existing baselines may see new lines from it.
+
 ### Changed
 
 - Seven more bundled APIs: TMF629 Customer, TMF632 Party, TMF633 Service Catalog (v4),
@@ -32,8 +37,13 @@ All notable changes are listed here. The format follows
 
 ### Fixed
 
-- A nested PATCH value of a v5 spec whose `Extensible_MVO` declares nothing (TMF629) is
-  sent with the `@type` its full value requires.
+- A nested PATCH value carries only attributes its `_MVO` schema declares: v5
+  `Extensible_MVO` declares no `@type`, and a strict server refuses it as unknown.
+- `patch`: the probes share one resource, so a refusal caused by an earlier probe (a bundle
+  flag set, say) was reported as `read-only`. A refusal is now confirmed on a fresh
+  resource made from the base body before it is a gap.
+- `errors`: a POST of malformed JSON answered 404, 405 or 501 (an API with no create, such
+  as a read-only inventory) is `unimplemented`, not `error-status malformed-json`.
 - A v4 reference whose schema requires `@type` (TMF641 `RelatedParty`) is sent with it.
 
 ## [0.1.0] - 2026-11-23
