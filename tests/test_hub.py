@@ -118,3 +118,16 @@ def test_a_delete_event_may_carry_only_the_id_but_a_create_event_may_not():
 
     lines, _ = hub_lines(Spec.bundled("TMF620", 5), Gaps(id_only_events=True))
     assert lines == [f"{ON_CREATE} event-body event.productOffering.@type required"]
+
+
+def test_the_hub_runs_its_own_phase_before_the_other_checks(tmf620):
+    """A server that queues deliveries sends them in order: the hub's events must not wait
+    behind the other checks' (a change event per PATCH). So the hub creates and deletes
+    its own resource and unsubscribes before any other check writes."""
+    lines, stub = probe(tmf620, checks=("patch", "hub"), writes=True, listen=True)
+    assert [line for line in lines if "event-" in line] == []
+    requests = stub.requests
+    unsubscribe = next(i for i, (m, p) in enumerate(requests) if m == "DELETE" and "/hub/" in p)
+    first_patch = next(i for i, (m, _) in enumerate(requests) if m == "PATCH")
+    own_delete = next(i for i, (m, p) in enumerate(requests) if m == "DELETE" and "/hub/" not in p)
+    assert own_delete < unsubscribe < first_patch

@@ -201,6 +201,11 @@ hub events, more APIs and the robustness check after.
       99 resources in the all-spec sweep. The sweep found spec quirks #18-21
       (an integer `Error.code`, an example of the wrong type, `@type` as a vocabulary,
       resources without DELETE), each handled and tested.
+      **Decision:** the hub check runs as its own phase first, with its own create and
+      delete per collection: on a server that delivers in order at a fixed rate (50 a
+      minute on the private v5 target), a full run's change events queued ahead of the
+      awaited creates and deletes, which were dropped with the subscription (17
+      `event-missing` lines, every one traced to a pending delivery).
 
 ### Release scope (decided 2026-12-03)
 

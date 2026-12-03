@@ -226,3 +226,18 @@ def test_a_res_schema_names_its_class_for_scopes_and_base_types():
     values = Values(spec, "t", preferred={"Resource.description": "scoped"})
     with values.scope(resource.schema):
         assert values.value({"type": "string"}, "description") == "scoped"
+
+
+def test_a_ref_or_value_without_a_fixture_is_sent_as_a_value():
+    """TMF676 v4 `paymentMethod` is a PaymentMethodRefOrValue: with nothing to refer to,
+    a value is valid by the spec. A plain reference without a fixture still cannot be built."""
+    spec = Spec.bundled("TMF676", 4)
+    value = Values(spec, "t").value({"$ref": "#/definitions/PaymentMethodRefOrValue"}, "pm")
+    assert value["name"] and not {"id", "href", "@referredType"} & set(value)
+    assert errors(spec, "PaymentMethodRefOrValue", value) == []
+    tmf620 = Spec.bundled("TMF620", 5)
+    value = Values(tmf620, "t").value({"$ref": "#/components/schemas/AttachmentRefOrValue"}, "a")
+    assert value["@type"] == "Attachment" and "id" not in value
+    assert errors(tmf620, "AttachmentRefOrValue", value) == []
+    with pytest.raises(Unbuildable):
+        Values(tmf620, "t").value({"$ref": "#/components/schemas/ProductOfferingRef"}, "po")

@@ -34,7 +34,7 @@ created.
 | `patch-formats` | a PATCH of `description` (else `name`) to a new value, with each declared content type, read back | `content-type`, `content-type <type> ignored`, `unimplemented` | The spec lists the PATCH content types (spec-quirks #4); not a no-op, which a server may rightly refuse | yes |
 | `patch` | merge-PATCH of each optional attribute of the PATCH schema, read back; a refusal is repeated on a fresh resource before it is `read-only` | `read-only`, `server-error`, `dropped`, `rewritten` | An attribute the PATCH schema defines can be changed | yes |
 | `robustness` | base minus one required attribute (`without`); with it as another JSON type (`wrong-type`); an optional array as `[]` (`empty`, when the schema has no `minItems`); an optional object whose schema leaves `id` optional, without `id` (`no-id`) | `server-error`, `error-body` | A 5xx is never right: an invalid body gets a 4xx with the spec's `Error`, a valid one is taken. An invalid body accepted (leniency) and a refused empty array or id-less object (business rules) are not judged | yes |
-| `hub` | POST `/hub` with `callback` = the local listener; the base creates and the cleanup deletes; DELETE `/hub/{id}` | `unimplemented`, `create-status`, `invalid`, `event-missing`, `event-body`, `cleanup-failed` | A create or delete the spec has a `/listener/...CreateEvent` / `...DeleteEvent` for is notified, and the notification validates against that listener's schema. Runs with `--listen`: see below | yes |
+| `hub` | POST `/hub` with `callback` = the local listener; one create and delete of its own per collection, first; DELETE `/hub/{id}` | `unimplemented`, `create-status`, `invalid`, `event-missing`, `event-body`, `cleanup-failed` | A create or delete the spec has a `/listener/...CreateEvent` / `...DeleteEvent` for is notified, and the notification validates against that listener's schema. Runs with `--listen`: see below | yes |
 
 ## The base create and `requires`
 
@@ -133,10 +133,14 @@ tmf-checker run --api TMF620 --major 4 --base-url http://127.0.0.1:8632 --allow-
   --listen 0.0.0.0:8099 --callback-url http://host.docker.internal:8099
 ```
 
-The check subscribes before anything is created, expects a `...CreateEvent` for each base
-create and a `...DeleteEvent` for each base resource the cleanup deleted (only those the
-spec has a listener operation for), waits up to `--event-wait` seconds (default 10) after
-the cleanup, and deletes its subscriptions. A notification counts when its `eventType`,
+The check runs as its own phase before the other checks. It subscribes, then for each
+collection the spec has a listener operation for it creates one resource from the base
+body (with a fresh `name`) and deletes it at once, expecting a `...CreateEvent` and, when
+the delete succeeded, a `...DeleteEvent`. It waits up to `--event-wait` seconds (default
+10) and deletes its subscriptions; only then do the other checks run. A server that
+queues deliveries sends them in order, so a full run's other events (a change event per
+PATCH probe) would otherwise queue ahead of the ones waited for, and be dropped with the
+subscription. Set `--event-wait` above the server's delivery interval. A notification counts when its `eventType`,
 `@type` or the last segment of the path it was sent to names the event, and an object with
 the resource's `id` is in its body. The path is not judged: some servers POST to the
 callback itself, others append `/listener/<eventName>`.
@@ -152,13 +156,6 @@ arrives, the callback is proven reachable and a missing notification is `event-m
 one subscription without it. A server that notifies only subscriptions naming an event
 type gets `--hub-query 'eventType={event}'`: one subscription per expected event, `{event}`
 replaced by its name.
-
-A server that queues deliveries and sends them in batches needs care: every PATCH probe of
-a full run is an attribute-value-change event queued ahead of the creates and deletes the
-check waits for. Run `--checks hub` on its own, or subscribe only to the expected events
-with `--hub-query`, and set `--event-wait` above the server's delivery interval. The
-subscription is deleted when the wait ends, and a server rightly drops what it had not
-sent yet.
 
 Not checked yet: attribute-value-change and state-change events,
 query filtering itself, and silence after unsubscribing.

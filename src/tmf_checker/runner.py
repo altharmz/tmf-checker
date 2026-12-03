@@ -86,8 +86,9 @@ def run(ctx: Context, checks: Iterable[str], resources: Iterable[str] = ()) -> l
     found: list[Finding] = []
     selected = [r for r in ctx.spec.resources() if not wanted or r.collection.strip("/") in wanted]
     try:
-        if "hub" in checks:  # subscribe before anything is created
-            found.extend(hub.subscribe(ctx, selected))
+        if "hub" in checks:  # its own phase first: no other check's events queue ahead
+            found.extend(_hub_phase(ctx, selected))
+            checks = [name for name in checks if name != "hub"]
         for resource in selected:
             for name in checks:
                 try:
@@ -105,9 +106,26 @@ def run(ctx: Context, checks: Iterable[str], resources: Iterable[str] = ()) -> l
                     )
     finally:
         found.extend(create.cleanup(ctx))
-        if "hub" in checks:  # after cleanup: the delete notifications
-            found.extend(hub.finish(ctx))
     return unique_sorted(_optional_operations(ctx, found))
+
+
+def _hub_phase(ctx: Context, selected: list[Resource]) -> Iterator[Finding]:
+    """Subscribe, create and delete one resource per collection, wait, unsubscribe."""
+    yield from hub.subscribe(ctx, selected)
+    try:
+        for resource in selected:
+            try:
+                yield from hub.run(ctx, resource)
+            except Forbidden as exc:
+                yield ctx.finding(
+                    exc.response.method,
+                    resource.collection,
+                    "skipped",
+                    "hub forbidden",
+                    exc.response,
+                )
+    finally:
+        yield from hub.finish(ctx)
 
 
 def _optional_operations(ctx: Context, found: list[Finding]) -> Iterator[Finding]:

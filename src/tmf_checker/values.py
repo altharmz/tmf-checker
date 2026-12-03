@@ -198,7 +198,12 @@ class Values:
             raise Unbuildable(f"too-deep {name}")
         ref = _ref_name(schema)
         if self.is_reference(ref):
-            return self._reference(ref, name, depth)
+            try:
+                return self._reference(ref, name, depth)
+            except Unbuildable:
+                if not str(ref).endswith("OrValue"):
+                    raise
+                return self._by_value(ref, name, depth)
         resolved = self.spec.resolve(schema)
         one_of = resolved.get("oneOf") or resolved.get("anyOf")
         if one_of:
@@ -269,7 +274,14 @@ class Values:
         return preferred if found and preferred in enum else enum[0]
 
     def _object(
-        self, schema: dict[str, Any], ref: str | None, depth: int, *, optional: bool, name: str
+        self,
+        schema: dict[str, Any],
+        ref: str | None,
+        depth: int,
+        *,
+        optional: bool,
+        name: str,
+        partial: bool = False,  # an optional reference that cannot be built is left out
     ) -> dict[str, Any]:
         props = self.spec.properties(schema)
         required = self.spec.required(schema)
@@ -298,8 +310,25 @@ class Values:
                 except Unbuildable:
                     missed = missed or prop
         has_ref = any(self.is_reference(_ref_name(props[p])) for p in out if p in props)
-        if missed and not has_ref:
+        if missed and not has_ref and not partial:
             raise Unbuildable(f"no-fixture {name or missed}")
+        return out
+
+    def _by_value(self, schema_name: str, name: str, depth: int) -> dict[str, Any]:
+        """A `...RefOrValue` with nothing to refer to, sent as a value, which the spec
+        allows (TMF676 v4 `paymentMethod`): the value branch of a v5 `oneOf`, or the v4
+        schema itself, without the reference's `id`, `href` and `@referredType`."""
+        pointer = {"$ref": f"{self.spec.schemas_pointer}/{schema_name}"}
+        branches = self.spec.resolve(pointer).get("oneOf") or []
+        value = next((b for b in branches if not self.is_reference(_ref_name(b))), None)
+        target = value or pointer
+        target_name = _ref_name(target) or schema_name
+        out = self._object(target, target_name, depth, optional=True, name=name, partial=True)
+        out = {k: v for k, v in out.items() if k not in ("id", "href", "@referredType")}
+        if not {k for k in out if not k.startswith("@")}:
+            raise Unbuildable(f"no-fixture {name or schema_name}")
+        if value is not None and "@type" in self.spec.properties(target):
+            out["@type"] = class_name(target_name)  # selects the value branch
         return out
 
     def _is_plain_scalar(self, prop: str, schema: dict[str, Any]) -> bool:

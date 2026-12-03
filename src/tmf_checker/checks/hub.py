@@ -7,10 +7,10 @@
    `query` is optional and its syntax is not in the OAS, so there is no query by default;
    `--hub-query 'eventType={event}'` makes one subscription per expected event instead,
    for a server that notifies only subscriptions naming an event type.
-2. For every collection the spec has a `/listener/<collection>CreateEvent` for, the base
-   create (shared with the other write checks) is expected to be notified; for one with a
-   `...DeleteEvent`, its deletion at cleanup too.
-3. After cleanup, wait up to `--event-wait` seconds for every expected notification. A
+2. For every collection the spec has a `/listener/<collection>CreateEvent` or
+   `...DeleteEvent` for: one more create from the base body (fresh `name`), notified; then
+   its DELETE at once, notified too.
+3. Wait up to `--event-wait` seconds for every expected notification. A
    notification is the expected one when its `eventType`, `@type` or the last segment of
    the path it was POSTed to names the event (case ignored), and an object with the
    resource's `id` is somewhere in its body. Servers differ in whether they append
@@ -20,6 +20,11 @@
 A delete event is judged as a partial representation, like a `fields=` answer: inside
 `event`, a missing required attribute is not a gap (servers often send only the deleted
 resource's `id`, and no public rule says otherwise); a wrong type or a null still is.
+
+All of this is one phase **before the other checks**: a server that queues deliveries
+sends the events in order, so the other write checks' events (a change event per PATCH)
+must not queue ahead of the ones waited for; the subscription is deleted when the wait
+ends, and a server rightly drops what it had not sent.
 
 Lines are on the listener operation: `POST /listener/productOfferingCreateEvent
 event-missing create`, and `event-body <path> <keyword>` when a matched notification does
@@ -145,7 +150,8 @@ def subscribe(ctx: Context, resources: list[Resource]) -> Iterator[Finding]:
 
 
 def run(ctx: Context, resource: Resource) -> Iterator[Finding]:
-    """Make sure the base create exists and expect its create notification."""
+    """Create one resource of its own from the base body, delete it at once, and expect
+    both notifications (runs in the hub phase, before the other write checks)."""
     sub: Subscription | None = ctx.hub
     if sub is None or sub.skip or not resource.op("POST"):
         return
@@ -157,10 +163,22 @@ def run(ctx: Context, resource: Resource) -> Iterator[Finding]:
     yield from findings
     if creation is None or creation.id is None:
         return
+    body = dict(creation.base)
+    if isinstance(body.get("name"), str):  # some servers refuse a second resource's name
+        body["name"] = creates.values(ctx).value({"type": "string"}, "name")
+    response, answer = creates.post(ctx, resource, body)
+    own = creates.created_id(response, answer)
+    if own is None:
+        yield ctx.finding("POST", resource.collection, "skipped", "hub second-create", response)
+        return
     if on_create:
-        sub.expected.append(Expected(resource, "create", creation.id, on_create))
+        sub.expected.append(Expected(resource, "create", own, on_create))
     if on_delete and resource.op("DELETE", item=True):
-        sub.expected.append(Expected(resource, "delete", creation.id, on_delete))
+        deleted = ctx.client.request("DELETE", item_path(resource, own))
+        if deleted.ok:
+            ctx.created.remove((resource, own))
+            sub.expected.append(Expected(resource, "delete", own, on_delete))
+        # else the final cleanup tries again and reports it
 
 
 def finish(ctx: Context) -> Iterator[Finding]:

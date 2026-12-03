@@ -21,6 +21,9 @@ All notable changes are listed here. The format follows
   `event-missing` and `event-body`. Options `--callback-url`, `--event-wait` and
   `--hub-query` (one subscription per event, e.g. `eventType={event}`). Nothing arriving at
   all is a skip (`no-notifications`), since an unreachable callback looks the same.
+  It runs as its own phase before the other checks, with a resource of its own that it
+  creates and deletes at once, so a server that queues deliveries in order does not hold
+  its events behind the other checks' change events.
 
 - Check `robustness` (default with `--allow-writes`): creates without a required attribute,
   with one of another JSON type, with an empty optional array, and with an optional object
@@ -53,6 +56,8 @@ All notable changes are listed here. The format follows
   resource made from the base body before it is a gap.
 - `errors`: a POST of malformed JSON answered 404, 405 or 501 (an API with no create, such
   as a read-only inventory) is `unimplemented`, not `error-status malformed-json`.
+- A `...RefOrValue` attribute with no fixture to refer to is sent as a value, which the
+  spec allows (TMF676 v4 `paymentMethod`), instead of skipping the resource.
 - Newer v5 files name the resource schema `<Class>_RES` (TMF639, TMF677): `polymorphism`
   sent `@baseType: Resource_RES`, and class-scoped `values:` needed `Resource_RES.<attr>`.
   Both now use the class name.
