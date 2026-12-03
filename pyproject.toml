@@ -7,6 +7,10 @@ license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Petr" }]
 requires-python = ">=3.12"
+keywords = [
+    "tmforum", "tmf", "open-api", "openapi", "conformance", "api-testing", "contract-testing",
+    "telecom", "bss", "oss", "tmf620", "tmf622", "tmf637", "tmf666", "tmf678",
+]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
@@ -14,6 +18,8 @@ classifiers = [
     "Intended Audience :: Telecommunications Industry",
     "Programming Language :: Python :: 3",
     "Topic :: Software Development :: Testing",
+    "Topic :: Internet :: WWW/HTTP",
+    "Topic :: Communications :: Telephony",
 ]
 dependencies = [
     "jsonschema>=4.23",

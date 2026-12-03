@@ -6,6 +6,11 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `docs/agents.md`, `llms.txt` and `AGENTS.md`: how an AI agent runs tmf-checker safely
+  and reads its output. PyPI keywords and classifiers, for discovery.
+
 ## [0.2.0] - 2026-12-03
 
 ### Added

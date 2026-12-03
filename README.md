@@ -90,6 +90,9 @@ TMF620 POST /productOffering unprobed agreement no-fixture
 reports: [docs/checks.md](docs/checks.md). A check that cannot judge prints a `skipped` or
 `unprobed` line with its reason; it never guesses.
 
+Running it from an AI agent: [docs/agents.md](docs/agents.md) (safety rules, exit codes,
+reading the lines and the JSON evidence).
+
 ### In GitHub Actions
 
 ```yaml
